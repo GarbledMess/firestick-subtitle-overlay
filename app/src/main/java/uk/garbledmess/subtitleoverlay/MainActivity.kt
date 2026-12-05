@@ -53,10 +53,6 @@ class MainActivity : Activity() {
         }
         root.addView(status)
         root.addView(Button(this).apply {
-            text = "Grant permissions automatically"
-            setOnClickListener { startSelfGrant() }
-        })
-        root.addView(Button(this).apply {
             text = "Restart service"
             setOnClickListener {
                 stopService(android.content.Intent(this@MainActivity, OverlayService::class.java))
@@ -66,14 +62,6 @@ class MainActivity : Activity() {
 
         setContentView(ScrollView(this).apply { addView(root) })
         OverlayService.start(this)
-        // First run: try to grant the permissions straight away.
-        if (!SelfGrant.allGranted(this)) startSelfGrant()
-    }
-
-    private fun startSelfGrant() {
-        if (SelfGrant.running) return
-        val app = applicationContext
-        Thread({ SelfGrant.run(app) }, "SelfGrant").start()
     }
 
     override fun onResume() {
@@ -100,12 +88,16 @@ class MainActivity : Activity() {
         sb.append("Following:              ${if (AppState.mediaPresent) "${AppState.mediaLabel} (${AppState.stateName(AppState.playbackState?.state)})" else "nothing playing"}\n")
         AppState.lastError?.let { sb.append("Last error:             $it\n") }
 
-        SelfGrant.lastResult?.let { if (!overlayOk || !listenerOk || SelfGrant.running) sb.append("\n$it\n") }
         if (!overlayOk || !listenerOk) {
-            sb.append("\nIf the automatic grant doesn't work, run these with adb\n(e.g. Home Assistant → androidtv.adb_command):\n")
-            if (!overlayOk) sb.append("  appops set $packageName SYSTEM_ALERT_WINDOW allow\n")
-            if (!listenerOk) sb.append("  cmd notification allow_listener ${listener.flattenToString()}\n")
-            sb.append("Then press Restart service (or reopen the app).\n")
+            sb.append("\nOne-time setup. Fire OS doesn't let apps grant these permissions themselves, so they\n")
+            sb.append("need one ADB command from another device on your network. First turn on\n")
+            sb.append("Settings → My Fire TV → Developer options → ADB debugging.\n\n")
+            sb.append("From a computer with Android platform-tools:\n")
+            sb.append(SelfGrant.computerCommand(this)).append("\n\n")
+            sb.append("From a phone ADB app or Home Assistant's androidtv.adb_command, run just:\n")
+            sb.append(SelfGrant.oneLineCommand(this)).append("\n\n")
+            sb.append("Both are on the phone page, ready to copy. Accept the \"Allow USB debugging\" prompt\n")
+            sb.append("if the TV shows one. The grants survive app updates.\n")
         } else {
             sb.append("\nAll set. Open the control page on your phone to load subtitles, then play something in any video app.\n")
         }
