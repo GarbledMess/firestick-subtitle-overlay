@@ -89,6 +89,7 @@
 </head>
 <body>
 <main>
+  <div id="updateBanner" class="card" style="display:none"><div class="row"><span id="updateText" style="color:var(--text);max-width:none;flex:1 1 auto;min-width:0"></span><button id="doUpdate" class="mini" style="flex:none">Update</button></div><div id="updateMsg" class="muted small"></div></div>
   <h1>Subtitle Overlay <small id="ver"></small></h1>
 
   <!-- Now playing -->
@@ -225,6 +226,8 @@
     <div class="row"><span>Episode key</span><span id="npKey" class="mono small">–</span></div>
     <div class="row"><span>Device</span><span id="device" class="small">–</span></div>
     <div id="error" class="err small"></div>
+    <div class="row"><span>App version</span><span id="appVersion">–</span></div>
+    <button id="checkUpdate" class="secondary wide" style="margin-top:4px">Check for updates</button>
     <button id="copyDiag" class="secondary wide" style="margin-top:8px">Copy all diagnostics</button>
     <div class="diaghead"><h2>What the app sends</h2><button id="copyMeta" class="secondary mini">Copy</button></div>
     <div id="metaValues" class="kvlist mono">–</div>
@@ -373,6 +376,25 @@ $('copyDiag').onclick = () => last && copyText(JSON.stringify(last, null, 2));
 $('copyMeta').onclick = () => last && copyText(JSON.stringify(last.media.metadata, null, 2));
 $('copyEvents').onclick = () => last && copyText(last.events.map(e =>
   [new Date(e.wallClockMs).toLocaleTimeString(), appName(e.app), e.state, fmt(e.positionMs), e.predictedMs == null ? '' : fmt(e.predictedMs)].join('\t')).join('\n'));
+
+// ------------------------------------------------------------------ updates
+let upd = null;
+function renderUpdate(u) {
+  upd = u;
+  $('appVersion').textContent = 'v' + u.current + (u.available ? ` (v${u.latest} available)` : u.latest ? ' (latest)' : '');
+  const busy = ['checking', 'downloading', 'installing'].includes(u.state);
+  $('updateBanner').style.display = (u.available || busy || u.state === 'needs-permission' || (u.state === 'error' && u.latest)) ? '' : 'none';
+  $('updateText').textContent = u.available ? `Version ${u.latest} is available (you have ${u.current})` : `Version ${u.current}`;
+  $('doUpdate').disabled = busy; $('doUpdate').textContent = busy ? 'Working…' : 'Update';
+  $('updateMsg').textContent = u.message || '';
+}
+async function pollUpdate() { try { renderUpdate(await api('/api/update')); } catch (e) {} setTimeout(pollUpdate, upd && ['checking','downloading','installing'].includes(upd.state) ? 1500 : 60000); }
+$('doUpdate').onclick = () => act(async () => renderUpdate(await api('/api/update/install', {})));
+$('checkUpdate').onclick = () => act(async () => {
+  const u = await api('/api/update/check', {}); renderUpdate(u);
+  toast(u.state === 'error' ? u.message : u.available ? `v${u.latest} is available` : 'Up to date', u.state === 'error');
+});
+pollUpdate();
 
 async function poll() {
   try { update(await api('/api/status')); }

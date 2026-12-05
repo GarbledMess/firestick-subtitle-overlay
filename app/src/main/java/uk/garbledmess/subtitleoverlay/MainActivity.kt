@@ -60,6 +60,24 @@ class MainActivity : Activity() {
             }
         })
 
+        root.addView(Button(this).apply {
+            text = "Check for updates"
+            setOnClickListener {
+                text = "Checking…"
+                Thread {
+                    Updater.check()
+                    runOnUiThread {
+                        if (Updater.available) {
+                            text = "Installing v${Updater.latestVersion}…"
+                            Updater.install(this@MainActivity)
+                        } else {
+                            text = if (Updater.state == "error") "Check failed, try again" else "Up to date (v${Updater.current})"
+                        }
+                    }
+                }.start()
+            }
+        })
+
         setContentView(ScrollView(this).apply { addView(root) })
         OverlayService.start(this)
     }

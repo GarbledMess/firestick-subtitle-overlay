@@ -122,6 +122,9 @@ class ApiServer(private val context: Context) {
             "GET /api/cues" -> ok(JSONObject().put("cues", SubtitleEngine.cuesAround(live() ?: 0L)))
             "GET /api/settings" -> ok(Settings.current.toJson(includeSecrets = false))
             "GET /api/search" -> ok(SearchState.toJson())
+            "GET /api/update" -> { Updater.maybeCheck(); ok(Updater.toJson(context)) }
+            "POST /api/update/check" -> { Updater.check(); ok(Updater.toJson(context)) }
+            "POST /api/update/install" -> { Updater.install(context); ok(Updater.toJson(context)) }
             "GET /api/appicon" -> {
                 val pkg = r.query["pkg"] ?: throw ApiError(400, "Missing pkg")
                 val png = AppLabels.iconPng(context, pkg) ?: throw ApiError(404, "No icon")

@@ -130,7 +130,7 @@ and press OK.
 
 ```
 adb connect <stick-ip>:5555
-adb shell "appops set uk.garbledmess.subtitleoverlay SYSTEM_ALERT_WINDOW allow; cmd notification allow_listener uk.garbledmess.subtitleoverlay/uk.garbledmess.subtitleoverlay.MediaListenerService; am start -n uk.garbledmess.subtitleoverlay/.MainActivity"
+adb shell "appops set uk.garbledmess.subtitleoverlay SYSTEM_ALERT_WINDOW allow; appops set uk.garbledmess.subtitleoverlay REQUEST_INSTALL_PACKAGES allow; cmd notification allow_listener uk.garbledmess.subtitleoverlay/uk.garbledmess.subtitleoverlay.MediaListenerService; am start -n uk.garbledmess.subtitleoverlay/.MainActivity"
 ```
 
 ### Option B: an Android phone
@@ -139,7 +139,7 @@ Install an ADB client app from the Play Store, connect it to `<stick-ip>` port 5
 shell and paste:
 
 ```
-appops set uk.garbledmess.subtitleoverlay SYSTEM_ALERT_WINDOW allow; cmd notification allow_listener uk.garbledmess.subtitleoverlay/uk.garbledmess.subtitleoverlay.MediaListenerService; am start -n uk.garbledmess.subtitleoverlay/.MainActivity
+appops set uk.garbledmess.subtitleoverlay SYSTEM_ALERT_WINDOW allow; appops set uk.garbledmess.subtitleoverlay REQUEST_INSTALL_PACKAGES allow; cmd notification allow_listener uk.garbledmess.subtitleoverlay/uk.garbledmess.subtitleoverlay.MediaListenerService; am start -n uk.garbledmess.subtitleoverlay/.MainActivity
 ```
 
 Apps that do this include *Remote ADB Shell* and *Bugjaeger* (not tested with this app yet).
@@ -162,6 +162,7 @@ subtitle_overlay_setup:
       data:
         command: >-
           appops set uk.garbledmess.subtitleoverlay SYSTEM_ALERT_WINDOW allow;
+          appops set uk.garbledmess.subtitleoverlay REQUEST_INSTALL_PACKAGES allow;
           cmd notification allow_listener uk.garbledmess.subtitleoverlay/uk.garbledmess.subtitleoverlay.MediaListenerService;
           am start -n uk.garbledmess.subtitleoverlay/.MainActivity
 ```
@@ -178,6 +179,15 @@ On older Fire OS without `cmd notification`, append the component to the existin
 `settings put secure enabled_notification_listeners <old value>:uk.garbledmess.subtitleoverlay/uk.garbledmess.subtitleoverlay.MediaListenerService`.
 
 ---
+
+## 4b. Updating
+
+Once installed, press **Update** on the phone page (it appears when a new release is out) or
+**Check for updates** on the app's TV screen. The app downloads the new APK from GitHub and
+Android asks you to confirm with **Install** on the TV. Settings, subtitles and permissions are kept.
+
+The first time, Android may first open a page asking you to allow Subtitle Overlay to install
+apps. Turn it on, go back and press Update again. (The setup command above already allows it.)
 
 ## 5. Phone control page
 
