@@ -18,8 +18,8 @@ android {
 
         // Bump BOTH on every change that gets merged. The release workflow publishes
         // a GitHub Release named v<versionName> whenever that tag doesn't exist yet.
-        versionCode = 6
-        versionName = "0.5.0"
+        versionCode = 7
+        versionName = "0.5.1"
     }
 
     signingConfigs {

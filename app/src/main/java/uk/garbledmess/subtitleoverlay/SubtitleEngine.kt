@@ -121,7 +121,8 @@ object SubtitleEngine {
         val key = titleKey(packageName, title, subtitle)
         if (key == nowPlayingKey) return
         nowPlayingKey = key
-        nowPlayingQuery = key?.let { buildQuery(title, subtitle, Settings.current) }
+        val label = packageName?.let { AppState.mediaLabel?.takeIf { l -> l.isNotEmpty() } ?: KNOWN_APPS[it] }
+        nowPlayingQuery = key?.let { buildQuery(title, subtitle, Settings.current, label) }
         if (key == null) return
         worker.execute { autoForTitle(key) }
     }
@@ -180,16 +181,17 @@ object SubtitleEngine {
      * title/subtitle (not yet checked for any app), so this looks for "S1 E3" / "Season 1, Episode 3" in either field and
      * uses the remaining text as the show name. The query can be edited on the phone.
      */
-    fun buildQuery(title: String?, subtitle: String?, s: Settings): SearchQuery {
+    fun buildQuery(title: String?, subtitle: String?, s: Settings, appLabel: String? = null): SearchQuery {
         var season: Int? = null
         var episode: Int? = null
-        val fields = listOfNotNull(title, subtitle)
+        // Some apps put their own name ("Prime Video") in the title; never search for that.
+        val fields = listOf(title, subtitle).filterNot { TitleMatch.isGeneric(it, appLabel) }.filterNotNull()
         for (f in fields) for (r in seasonEpisodeText) {
             if (season != null) break
             r.find(f)?.let { season = it.groupValues[1].toInt(); episode = it.groupValues[2].toInt() }
         }
         if (season == null) fields.firstNotNullOfOrNull { TextDecoding.seasonEpisode(it) }?.let { season = it.first; episode = it.second }
-        var name = (title ?: subtitle ?: "")
+        var name = fields.firstOrNull() ?: ""
         for (r in seasonEpisodeText) name = name.replace(r, "")
         name = name.replace(Regex("""\s*[-:–|·]\s*$"""), "").replace(Regex("""\s{2,}"""), " ").trim()
         return SearchQuery(name, season, episode, s.languages.split(',').map { it.trim() }.filter { it.isNotEmpty() })

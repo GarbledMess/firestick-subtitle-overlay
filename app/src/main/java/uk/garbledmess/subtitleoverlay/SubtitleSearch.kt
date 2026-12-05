@@ -9,6 +9,8 @@ data class SearchResult(
     /** Source-specific id used to download (OpenSubtitles file_id, SubDL url path). */
     val ref: String,
     val title: String,
+    /** The show or film name alone, used to check the result is for the right title. */
+    val showTitle: String = title,
     val release: String,
     val language: String,
     val season: Int?,
@@ -77,13 +79,50 @@ object OpenSubtitlesProvider : SubtitleProvider {
         resp.optString("base_url").takeIf { it.isNotEmpty() }?.let { baseUrl = "https://$it/api/v1" }
     }
 
+    /** A show or film in OpenSubtitles' catalogue. */
+    private data class Feature(val title: String, val type: String, val imdbId: Long?, val year: Int?)
+
+    /**
+     * Looks the title up in the catalogue first (GET /features), so the subtitle search can ask
+     * for that exact show by IMDb id instead of a loose text match.
+     */
+    private fun findFeature(q: SearchQuery, s: Settings): Feature? {
+        val url = "$API/features?" + Http.query(mapOf("query" to q.query.lowercase()))
+        val data = JSONObject(String(Http.request(url, headers = headers(s, false)))).optJSONArray("data") ?: return null
+        val found = ArrayList<Feature>()
+        for (i in 0 until data.length()) {
+            val a = data.getJSONObject(i).optJSONObject("attributes") ?: continue
+            val type = a.optString("feature_type").lowercase()
+            if (type == "episode") continue
+            found.add(Feature(
+                title = a.optString("title"),
+                type = type,
+                imdbId = a.optString("imdb_id").toLongOrNull()?.takeIf { it > 0 },
+                year = a.optString("year").toIntOrNull(),
+            ))
+        }
+        val wantShow = q.season != null
+        return found
+            .filter { it.imdbId != null && TitleMatch.rank(q.query, it.title) < 2 }
+            .minWithOrNull(compareBy(
+                { TitleMatch.rank(q.query, it.title) },
+                { if ((it.type == "tvshow") == wantShow) 0 else 1 },
+            ))
+    }
+
     override fun search(q: SearchQuery, s: Settings): List<SearchResult> {
-        val url = "$API/subtitles?" + Http.query(mapOf(
-            "query" to q.query.lowercase(),
+        val feature = try { findFeature(q, s) } catch (_: Exception) { null }
+        val params = linkedMapOf<String, Any?>(
             "season_number" to q.season,
             "episode_number" to q.episode,
             "languages" to q.languages.joinToString(",").lowercase(),
-        ))
+        )
+        when {
+            feature?.type == "tvshow" -> params["parent_imdb_id"] = feature.imdbId
+            feature != null -> params["imdb_id"] = feature.imdbId
+            else -> params["query"] = q.query.lowercase()
+        }
+        val url = "$API/subtitles?" + Http.query(params.toSortedMap())
         val json = JSONObject(String(Http.request(url, headers = headers(s, false))))
         val data = json.optJSONArray("data") ?: JSONArray()
         val out = ArrayList<SearchResult>()
@@ -93,10 +132,12 @@ object OpenSubtitlesProvider : SubtitleProvider {
             val fd = a.optJSONObject("feature_details")
             val parent = fd?.optString("parent_title")?.takeIf { it.isNotEmpty() && it != "null" }
             val ft = fd?.optString("title")?.takeIf { it.isNotEmpty() && it != "null" }
+            val show = feature?.title ?: parent ?: ft ?: a.optString("release")
             out.add(SearchResult(
                 source = id,
                 ref = file.optLong("file_id").toString(),
-                title = listOfNotNull(parent, ft).joinToString(" · ").ifEmpty { a.optString("release") },
+                title = listOfNotNull(parent, ft).distinct().joinToString(" · ").ifEmpty { a.optString("release") },
+                showTitle = show,
                 release = a.optString("release").ifEmpty { file.optString("file_name") },
                 language = a.optString("language"),
                 season = fd?.optInt("season_number")?.takeIf { it > 0 },
@@ -158,6 +199,7 @@ object SubdlProvider : SubtitleProvider {
                 source = id,
                 ref = path,
                 title = title,
+                showTitle = title,
                 release = o.optString("release_name").ifEmpty { o.optString("name") },
                 language = o.optString("lang").ifEmpty { o.optString("language") },
                 season = o.optInt("season", 0).takeIf { it > 0 },
@@ -209,8 +251,14 @@ object SearchState {
             running = false
         }
         val langs = q.languages.map { it.lowercase() }
-        val ranked = all.sortedWith(
+        // Drop hits for other titles ("Paranormal Activity" for "Wellington Paranormal"). If
+        // nothing matches, a manual search still shows everything; automatic downloads never do.
+        val matching = all.filter { TitleMatch.matches(q.query, it.showTitle) || TitleMatch.matches(q.query, it.title) }
+        val pool = if (matching.isNotEmpty() || why == "auto") matching else all
+        if (matching.isEmpty() && all.isNotEmpty()) errs.add("None of the results are titled \"${q.query}\". Showing them anyway.".takeIf { why != "auto" } ?: "No results for \"${q.query}\" (others ignored).")
+        val ranked = pool.sortedWith(
             compareBy<SearchResult>(
+                { TitleMatch.rank(q.query, it.showTitle) },
                 { langs.indexOf(normaliseLang(it.language)).let { i -> if (i < 0) 99 else i } },
                 { if (q.episode != null && it.episode != null && it.episode != q.episode) 1 else 0 },
                 { if (it.hearingImpaired == s.preferHearingImpaired) 0 else 1 },
