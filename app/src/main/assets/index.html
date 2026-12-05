@@ -291,17 +291,18 @@ function update(s) {
   btn.textContent = s.overlay.enabled ? 'Subtitles ON · tap to hide' : 'Subtitles OFF · tap to show';
   btn.className = 'wide' + (s.overlay.enabled ? '' : ' secondary');
 
-  const help = [];
-  if (!s.permissions.overlay) help.push(`Overlay permission missing: <code>appops set ${s.app.package} SYSTEM_ALERT_WINDOW allow</code>`);
-  if (!s.permissions.mediaSessions) help.push(`Media access missing: <code>cmd notification allow_listener ${s.app.package}/${s.app.package}.MediaListenerService</code>`);
-  if (help.length || s.permissions.selfGrantRunning) {
-    const res = s.permissions.selfGrantResult ? `<div class="small" style="color:var(--text);margin:8px 0">${esc(s.permissions.selfGrantResult)}</div>` : '';
-    const html = `<div style="margin-top:10px"><button id="selfGrant" class="wide" ${s.permissions.selfGrantRunning ? 'disabled' : ''}>` +
-      `${s.permissions.selfGrantRunning ? 'Waiting for the TV…' : 'Grant permissions automatically'}</button></div>` + res +
-      '<details class="small muted"><summary>Manual commands</summary>' + help.join('<br>') + '</details>';
-    if ($('permHelp').dataset.html !== html) { $('permHelp').innerHTML = html; $('permHelp').dataset.html = html; }
-    const b = $('selfGrant');
-    if (b) b.onclick = () => act(async () => { await api('/api/selfgrant', {}); }, 'Check the TV for an "Allow debugging" prompt');
+  if (!s.permissions.overlay || !s.permissions.mediaSessions) {
+    const html = `<div style="margin-top:10px;color:var(--text)">One-time setup: run this with Home Assistant's <code>androidtv.adb_command</code>
+      (Developer tools → Actions). Fire OS doesn't let apps grant these permissions themselves.</div>
+      <div class="inline" style="margin-top:8px"><input id="grantCmd" readonly value="${esc(s.permissions.grantCommand)}"><button id="copyGrant" class="secondary">Copy</button></div>`;
+    if ($('permHelp').dataset.html !== html) {
+      $('permHelp').innerHTML = html; $('permHelp').dataset.html = html;
+      $('copyGrant').onclick = async () => {
+        const v = $('grantCmd').value;
+        try { await navigator.clipboard.writeText(v); toast('Copied'); }
+        catch (e) { $('grantCmd').select(); document.execCommand('copy'); toast('Copied'); }
+      };
+    }
   } else { $('permHelp').innerHTML = ''; $('permHelp').dataset.html = ''; }
 
   $('offset').textContent = sub.item ? fmtOffset(sub.offsetMs) : '–';
