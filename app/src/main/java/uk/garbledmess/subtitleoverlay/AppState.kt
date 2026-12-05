@@ -87,6 +87,8 @@ object AppState {
     fun livePositionMs(now: Long = SystemClock.elapsedRealtime()): Long? {
         val ps = playbackState ?: return null
         if (!mediaPresent) return null
+        // Some apps publish a session without a position (PLAYBACK_POSITION_UNKNOWN = -1).
+        if (ps.position < 0) return null
         return extrapolate(ps, now)
     }
 

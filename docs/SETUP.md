@@ -123,7 +123,7 @@ Verify (should say `allow`):
 appops get uk.garbledmess.subtitleoverlay SYSTEM_ALERT_WINDOW
 ```
 
-**b) Read Prime Video's playback position.** Android only gives this to apps with an enabled
+**b) Read video apps' playback position.** Android only gives this to apps with an enabled
 "notification listener", so the app has an empty one:
 
 ```
@@ -150,7 +150,7 @@ settings put secure enabled_notification_listeners <old value>:uk.garbledmess.su
 am start -n uk.garbledmess.subtitleoverlay/.MainActivity
 ```
 
-For about 8 seconds the overlay shows *"Subtitle Overlay running · waiting for Prime Video"*
+For about 8 seconds a small box in the top-right corner shows *"Subtitle Overlay 0.x.x · http://<stick-ip>:8765"*
 and the control page address. The app screen also shows both permissions as granted.
 
 ---
@@ -178,19 +178,42 @@ free key from at least one of these sources. Enter it on the phone page under
 | **SubDL** | An account on subdl.com, then the API key from your account page. | Downloads are zips (handled). The field names the app reads from SubDL's results come from its API page and community clients, not from a live test. |
 
 **Automatic mode:** in Settings, "When a new episode starts without subtitles" can search and
-wait for you to pick, or load the best match by itself. This uses Prime's now-playing title. It
-is **not known yet what Prime puts in that title** (show name? episode name? S/E numbers?).
+wait for you to pick, or load the best match by itself. This uses the app's now-playing title. It
+is **not known yet what each app puts in that title** (show name? episode name? S/E numbers?).
 Check *Diagnostics → Episode key* on the phone page after starting an episode, and send it to me
 if the search box is pre-filled badly.
 
 ---
 
-## 7. What to test
+## 7. Which apps work
+
+The app works with any video app that publishes an Android **MediaSession** with a playback
+position. It follows whatever is playing, ignoring music apps (Spotify, Alexa, Amazon Music) by
+default. Or pick one app under **Video app** on the phone page.
+
+| App | Status |
+|---|---|
+| Prime Video (`com.amazon.firebat`) | **Checked**: publishes a session with position (5 Dec 2026). |
+| Netflix, Disney+, YouTube, Plex, Kodi, VLC, Jellyfin, BBC iPlayer, etc. | **Not checked.** Most Android TV players publish a session so remotes, Alexa and HDMI-CEC can control them, but some report no position (`position=-1`) or only update rarely. |
+
+To check an app, play something in it and run (HA):
+
+```
+dumpsys media_session | grep -E "package=|state=PlaybackState"
+```
+
+You want a `state=3` line with a sensible `position=` for that app's package. The phone page's
+**Video app** card shows the same thing live. If an app shows no position, subtitles can't be synced
+to it.
+
+---
+
+## 8. What to test
 
 | Question | How to check |
 |---|---|
-| Is the overlay drawn over DRM video? | Turn on *Appearance → Show playback clock*, or load subtitles. They should appear over Prime. |
-| Do pause, seek, skip intro and next episode update promptly? | *Diagnostics → Playback state changes* gets a row for each one. "Jump" is about 0 s for a pause and large for a seek. |
+| Is the overlay drawn over DRM video? | Turn on *Appearance → Show playback clock*, or load subtitles. They should appear over the video. |
+| Do pause, seek, skip intro and next episode update promptly (per app)? | *Diagnostics → Playback state changes* gets a row for each one. "Jump" is about 0 s for a pause and large for a seek. |
 | Is metadata (title, duration) exposed? | Title under the clock, and *Diagnostics → Metadata keys*. |
 | Do uploads and parsing work? | Upload a few formats (.srt, .ass, a .zip). The library row shows the format and line count. |
 | Is the sync right? | Tap a line on the phone when you hear it. Check later in the episode that it's still in sync; if it drifts, try a speed correction. |

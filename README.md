@@ -1,13 +1,13 @@
 # Fire TV Subtitle Overlay
 
 A sideloaded Android app for the Amazon Fire TV Stick that draws external subtitles on top of
-**Prime Video** (`com.amazon.firebat`), synced to Prime's playback position via its Android
-MediaSession. You control it from your phone through a small web page the app serves on the
+**any video app that publishes an Android MediaSession** (Prime Video confirmed; others need
+checking), synced to that app's playback position. You control it from your phone through a small web page the app serves on the
 local network. Local-first: no cloud, no accounts.
 
-## Features (v0.2.0)
+## Features (v0.3.0)
 
-- **Subtitles over Prime Video**, synced to Prime's playback position. Pause, seek and skip are followed via Prime's MediaSession.
+- **Subtitles over any video app** with a MediaSession, synced to its playback position. It follows whichever app is playing (music apps are ignored by default), or only the app you pick on the phone page.
 - **All common formats:** SRT, WebVTT, ASS/SSA, MicroDVD and SubViewer `.sub`, YouTube SBV, SAMI `.smi`, TTML/DFXP, MPL2. Also `.zip`/`.gz` archives, including season packs, where the right episode is picked automatically.
 - **Encoding detection:** UTF-8, UTF-16 (with or without BOM), and a Windows code-page fallback chosen from the subtitle language. You can override it per file.
 - **Phone control page** at `http://<stick-ip>:8765`:
@@ -16,8 +16,8 @@ local network. Local-first: no cloud, no accounts.
   - **tap a line when you hear it** to sync
   - speed correction for 25/24/23.976 fps mismatches
   - text size, position, outline or background box, colour, and a hearing-impaired filter
-- **Remembers** the offset per file and the subtitle used for each Prime episode, and loads it again automatically.
-- **Online search** (optional) via OpenSubtitles.com and SubDL, matched to what Prime is playing. The app can search automatically when a new episode starts and either wait for you to pick a result or load the best match.
+- **Remembers** the offset per file and the subtitle used for each episode in each app, and loads it again automatically.
+- **Online search** (optional) via OpenSubtitles.com and SubDL, matched to what's playing. The app can search automatically when a new episode starts and either wait for you to pick a result or load the best match.
 
 ## Install
 
@@ -31,7 +31,7 @@ Latest APK: <https://github.com/GarbledMess/firestick-subtitle-overlay/releases/
 | Piece | File |
 |---|---|
 | Foreground service that hosts everything | `OverlayService.kt` |
-| Finds Prime's MediaSession, mirrors PlaybackState and metadata | `MediaWatcher.kt` |
+| Watches all MediaSessions, follows the playing one, mirrors PlaybackState and metadata | `MediaWatcher.kt` |
 | Empty notification listener (needed for MediaSession access) | `MediaListenerService.kt` |
 | Overlay windows (non-focusable, non-touchable) | `OverlayWindow.kt`, `OutlineTextView.kt` |
 | Phone web server and JSON API | `ApiServer.kt`, `assets/index.html` |
@@ -44,7 +44,7 @@ Latest APK: <https://github.com/GarbledMess/firestick-subtitle-overlay/releases/
 | Start on boot and after updates | `BootReceiver.kt` |
 
 The live position is `position + (elapsedRealtime − lastPositionUpdateTime) × speed`, because
-Prime only updates PlaybackState when the state changes. The subtitle time is
+apps only update PlaybackState when the state changes. The subtitle time is
 `(live position − offset) × speed correction`, and the cue is found with a binary search.
 
 ## Versioning
