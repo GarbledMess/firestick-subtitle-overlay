@@ -97,6 +97,7 @@ function fmt(ms) {
 const yesNo = v => v ? '<span class="ok">✔ granted</span>' : '<span class="bad">✘ not granted</span>';
 
 function render() {
+  requestAnimationFrame(render);
   if (!last) return;
   const p = last.prime;
   // Smoothly extrapolate between polls while playing.
@@ -106,7 +107,6 @@ function render() {
   const st = $('state');
   st.textContent = p.present ? p.stateName : 'Prime Video not playing';
   st.className = 'pill ' + (p.stateName === 'playing' ? 'playing' : p.stateName === 'paused' ? 'paused' : 'other');
-  requestAnimationFrame(render);
 }
 
 function update(s) {
