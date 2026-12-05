@@ -5,7 +5,7 @@ A sideloaded Android app for the Amazon Fire TV Stick that draws external subtit
 checking), synced to that app's playback position. You control it from your phone through a small web page the app serves on the
 local network. Local-first: no cloud, no accounts.
 
-## Features (v0.3.0)
+## Features (v0.4.0)
 
 - **Subtitles over any video app** with a MediaSession, synced to its playback position. It follows whichever app is playing (music apps are ignored by default), or only the app you pick on the phone page.
 - **All common formats:** SRT, WebVTT, ASS/SSA, MicroDVD and SubViewer `.sub`, YouTube SBV, SAMI `.smi`, TTML/DFXP, MPL2. Also `.zip`/`.gz` archives, including season packs, where the right episode is picked automatically.
@@ -21,8 +21,12 @@ local network. Local-first: no cloud, no accounts.
 
 ## Install
 
-See **[docs/SETUP.md](docs/SETUP.md)** for the signing key, install with Downloader, and the
-`adb` commands (run through Home Assistant) that grant the two permissions.
+1. Install the APK below with the **Downloader** app on the Fire TV.
+2. Open **Subtitle Overlay**, and when the TV asks "Allow USB debugging?", tick *Always allow*
+   and press OK. The app uses that to grant its own permissions (ADB debugging must be on).
+3. Open the address it shows on your phone.
+
+Details, the signing key setup and manual fallbacks are in **[docs/SETUP.md](docs/SETUP.md)**.
 
 Latest APK: <https://github.com/GarbledMess/firestick-subtitle-overlay/releases/latest/download/subtitle-overlay.apk>
 
@@ -41,6 +45,7 @@ Latest APK: <https://github.com/GarbledMess/firestick-subtitle-overlay/releases/
 | OpenSubtitles and SubDL clients | `SubtitleSearch.kt` |
 | Settings | `Settings.kt` |
 | Status screen on the TV | `MainActivity.kt` |
+| Grants its own permissions through the Stick's ADB | `SelfGrant.kt` |
 | Start on boot and after updates | `BootReceiver.kt` |
 
 The live position is `position + (elapsedRealtime − lastPositionUpdateTime) × speed`, because
