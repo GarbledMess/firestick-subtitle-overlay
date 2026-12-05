@@ -25,7 +25,7 @@ data class Settings(
     /** Load the subtitle you used last time for the same episode in the same app. */
     val autoLoad: Boolean = true,
     /** What to do when a title starts with nothing loaded: off | search | download. */
-    val autoSearch: String = "search",
+    val autoSearch: String = "download",
     /** Comma-separated ISO 639-1 codes, first is preferred. */
     val languages: String = "en",
     val preferHearingImpaired: Boolean = false,
