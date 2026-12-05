@@ -151,7 +151,7 @@ am start -n uk.garbledmess.subtitleoverlay/.MainActivity
 ```
 
 For about 8 seconds a small box in the top-right corner shows *"Subtitle Overlay 0.x.x · http://<stick-ip>:8765"*
-and the control page address. The app screen also shows both permissions as granted.
+(the version and the control page address). The app screen also shows both permissions as granted.
 
 ---
 
