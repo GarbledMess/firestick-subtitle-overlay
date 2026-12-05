@@ -23,7 +23,7 @@ getprop ro.build.version.sdk; getprop ro.build.version.release
 | 28  | 9       | Fire OS 7 |
 | 30  | 11      | Fire OS 8 |
 
-The app currently has `minSdk = 25`, so any of these will install. Tell Claude the result so
+The app has `minSdk = 26`, so Fire OS 7 and 8 work; Fire OS 6 (API 25) does not. Tell Claude the result so
 `minSdk` can be raised and the permission commands checked against that version.
 
 ---

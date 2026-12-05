@@ -81,7 +81,7 @@ object SelfGrant {
             }
             if (ok) OverlayService.start(context)
             return ok
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.e(TAG, "Self-grant failed", e)
             lastResult = "Self-grant failed: ${e.message}"
             return false
