@@ -294,7 +294,14 @@ function update(s) {
   const help = [];
   if (!s.permissions.overlay) help.push(`Overlay permission missing: <code>appops set ${s.app.package} SYSTEM_ALERT_WINDOW allow</code>`);
   if (!s.permissions.mediaSessions) help.push(`Media access missing: <code>cmd notification allow_listener ${s.app.package}/${s.app.package}.MediaListenerService</code>`);
-  $('permHelp').innerHTML = help.join('<br>');
+  if (help.length || s.permissions.selfGrantRunning) {
+    const res = s.permissions.selfGrantResult ? `<div class="small" style="color:var(--text);margin:8px 0">${esc(s.permissions.selfGrantResult)}</div>` : '';
+    $('permHelp').innerHTML = `<div style="margin-top:10px"><button id="selfGrant" class="wide" ${s.permissions.selfGrantRunning ? 'disabled' : ''}>` +
+      `${s.permissions.selfGrantRunning ? 'Waiting for the TV…' : 'Grant permissions automatically'}</button></div>` + res +
+      '<details class="small muted"><summary>Manual commands</summary>' + help.join('<br>') + '</details>';
+    const b = $('selfGrant');
+    if (b) b.onclick = () => act(async () => { await api('/api/selfgrant', {}); }, 'Check the TV for an "Allow debugging" prompt');
+  } else $('permHelp').innerHTML = '';
 
   $('offset').textContent = sub.item ? fmtOffset(sub.offsetMs) : '–';
   if (document.activeElement !== $('timeScale')) {

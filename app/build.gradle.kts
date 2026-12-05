@@ -19,8 +19,8 @@ android {
 
         // Bump BOTH on every change that gets merged. The release workflow publishes
         // a GitHub Release named v<versionName> whenever that tag doesn't exist yet.
-        versionCode = 4
-        versionName = "0.3.1"
+        versionCode = 5
+        versionName = "0.4.0"
     }
 
     signingConfigs {
@@ -65,6 +65,7 @@ android {
 }
 
 dependencies {
-    // The app itself uses only platform APIs, keeping the APK tiny.
+    // Minimal ADB client, used once to grant the app's own permissions without a PC.
+    implementation("dev.mobile:dadb:2.0.0")
     testImplementation("junit:junit:4.13.2")
 }
