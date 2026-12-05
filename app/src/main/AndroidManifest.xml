@@ -18,7 +18,10 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
-    <!-- Lets us show app names (not package names) for other apps' media sessions on Android 11+. -->
+    <!-- Lets us show names and icons (not package names) for other apps' media sessions on
+         Android 11+, including system apps with no launcher entry. Fine for a sideloaded app. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

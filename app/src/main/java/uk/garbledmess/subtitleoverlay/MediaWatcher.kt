@@ -202,16 +202,36 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
     }
 }
 
-/** App display names, cached. Falls back to [KNOWN_APPS], then the package name. */
+/** App display names and icons, cached. Falls back to [KNOWN_APPS], then a tidied package name. */
 object AppLabels {
     private val cache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val icons = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
 
     fun label(context: Context, pkg: String): String = cache.getOrPut(pkg) {
-        try {
+        KNOWN_APPS[pkg] ?: try {
             val pm = context.packageManager
-            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-        } catch (_: Exception) {
-            KNOWN_APPS[pkg] ?: pkg
-        }
+            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString().takeIf { it.isNotBlank() && it != pkg }
+        } catch (_: Exception) { null } ?: prettify(pkg)
     }
+
+    /** "com.example.coolplayer.tv" -> "Coolplayer". Last resort when Android won't say. */
+    fun prettify(pkg: String): String {
+        val skip = setOf("com", "org", "net", "tv", "android", "app", "firetv", "ftv", "amazon", "ott", "player", "mobile")
+        val part = pkg.split('.').lastOrNull { it.lowercase() !in skip && it.length > 1 } ?: pkg
+        return part.replaceFirstChar { it.uppercase() }
+    }
+
+    /** The app's icon as a 96 px PNG, or null if it can't be loaded. */
+    fun iconPng(context: Context, pkg: String): ByteArray? = icons[pkg] ?: try {
+        val d = context.packageManager.getApplicationIcon(pkg)
+        val size = 96
+        val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        d.setBounds(0, 0, size, size)
+        d.draw(c)
+        val out = java.io.ByteArrayOutputStream()
+        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        bmp.recycle()
+        out.toByteArray().also { icons[pkg] = it }
+    } catch (_: Exception) { null }
 }

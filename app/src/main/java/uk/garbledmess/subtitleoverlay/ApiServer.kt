@@ -27,7 +27,9 @@ import java.util.concurrent.Executors
 class ApiServer(private val context: Context) {
 
     private val tag = "ApiServer"
-    private val pool = Executors.newFixedThreadPool(6)
+    // Browsers open spare connections that may never send a request. A fixed pool of 6 threads
+    // could be filled by those for 30 s, which made the phone page lag; use as many as needed.
+    private val pool = Executors.newCachedThreadPool()
     @Volatile private var socket: ServerSocket? = null
 
     private class Request(val method: String, val path: String, val query: Map<String, String>, val body: ByteArray) {
@@ -68,7 +70,8 @@ class ApiServer(private val context: Context) {
     private fun handle(client: Socket) {
         client.use { s ->
             try {
-                s.soTimeout = 30_000
+                s.soTimeout = 5_000 // idle spare connections give up quickly
+                s.tcpNoDelay = true
                 val input = BufferedInputStream(s.getInputStream())
                 val requestLine = readLine(input) ?: return
                 val parts = requestLine.split(" ")
@@ -88,6 +91,7 @@ class ApiServer(private val context: Context) {
                     write(out, error(413, "File too large (max ${MAX_BODY / 1_000_000} MB)"))
                     return
                 }
+                s.soTimeout = 60_000 // uploads can be slow
                 val body = if (contentLength > 0) input.readExactly(contentLength) else ByteArray(0)
                 val req = Request(parts[0], path, parseQuery(rawQuery), body)
                 val resp = try {
@@ -118,6 +122,11 @@ class ApiServer(private val context: Context) {
             "GET /api/cues" -> ok(JSONObject().put("cues", SubtitleEngine.cuesAround(live() ?: 0L)))
             "GET /api/settings" -> ok(Settings.current.toJson(includeSecrets = false))
             "GET /api/search" -> ok(SearchState.toJson())
+            "GET /api/appicon" -> {
+                val pkg = r.query["pkg"] ?: throw ApiError(400, "Missing pkg")
+                val png = AppLabels.iconPng(context, pkg) ?: throw ApiError(404, "No icon")
+                Response(200, "image/png", png, mapOf("Cache-Control" to "max-age=86400"))
+            }
 
             "POST /api/settings" -> {
                 val s = Settings.update { it.merge(r.json()) }
@@ -331,8 +340,8 @@ class ApiServer(private val context: Context) {
             .append("HTTP/1.1 ${r.code} $reason\r\n")
             .append("Content-Type: ${r.type}\r\n")
             .append("Content-Length: ${r.body.size}\r\n")
-            .append("Cache-Control: no-store\r\n")
             .append("Connection: close\r\n")
+        if ("Cache-Control" !in r.extraHeaders) sb.append("Cache-Control: no-store\r\n")
         r.extraHeaders.forEach { (k, v) -> sb.append("$k: $v\r\n") }
         sb.append("\r\n")
         out.write(sb.toString().toByteArray(Charsets.UTF_8))

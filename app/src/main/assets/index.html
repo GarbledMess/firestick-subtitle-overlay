@@ -60,6 +60,7 @@
   .item { border-top: 1px solid var(--line); padding: 8px 0; display: flex; gap: 10px; align-items: center; }
   .item .grow { flex: 1; min-width: 0; }
   .item .name { overflow-wrap: anywhere; }
+  .appicon { width: 36px; height: 36px; border-radius: 8px; flex: none; object-fit: contain; }
   .item.active .name { color: var(--ok); font-weight: 600; }
   .cue { border-top: 1px solid var(--line); padding: 8px 4px; cursor: pointer; display: flex; gap: 10px; }
   .cue:active { background: var(--line); }
@@ -252,7 +253,9 @@ function toast(msg, isErr) {
 async function api(path, body, raw) {
   const init = body === undefined ? {} : { method: 'POST', body: raw ? body : JSON.stringify(body),
     headers: raw ? {} : { 'Content-Type': 'application/json' } };
-  const r = await fetch(path, { cache: 'no-store', ...init });
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), body === undefined ? 6000 : 120000);
+  let r;
+  try { r = await fetch(path, { cache: 'no-store', signal: ctl.signal, ...init }); } finally { clearTimeout(timer); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
   return j;
@@ -365,12 +368,18 @@ function renderSessions(s) {
     sel.innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
     sel.value = s.followApp; sel.dataset.sig = sig;
   }
-  $('sessionList').innerHTML = s.sessions.length ? s.sessions.map(x => `
-    <div class="item"><div class="grow">
-      <div class="name">${x.package === s.media.package ? '▶ ' : ''}${esc(x.label)}${x.ignored ? '<span class="badge">ignored</span>' : ''}</div>
-      <div class="muted small">${esc(x.stateName)}${x.positionMs != null ? ' · ' + fmt(x.positionMs) : ''}${x.title ? ' · ' + esc(x.title) : ''}</div>
-      <div class="muted small mono">${esc(x.package)}</div>
-    </div></div>`).join('') : '<div class="muted small">No app has an active media session. Start playing something.</div>';
+  // Rebuild only when something visible changes, so the list doesn't flicker or eat taps.
+  const rows = s.sessions.map(x => [x.package, x.label, x.package === s.media.package, x.ignored, x.stateName, x.title]);
+  const html = s.sessions.length ? s.sessions.map(x => `
+    <div class="item" title="${esc(x.package)}">
+      <img class="appicon" src="/api/appicon?pkg=${encodeURIComponent(x.package)}" alt="" onerror="this.style.visibility='hidden'">
+      <div class="grow">
+        <div class="name">${x.package === s.media.package ? '▶ ' : ''}${esc(x.label)}${x.ignored ? '<span class="badge">ignored</span>' : ''}</div>
+        <div class="muted small">${esc(x.stateName)}<span class="spos" data-pkg="${esc(x.package)}"></span>${x.title ? ' · ' + esc(x.title) : ''}</div>
+      </div></div>`).join('') : '<div class="muted small">No app has an active media session. Start playing something.</div>';
+  const list = $('sessionList');
+  if (list.dataset.sig !== JSON.stringify(rows)) { list.innerHTML = html; list.dataset.sig = JSON.stringify(rows); }
+  s.sessions.forEach(x => { const el = list.querySelector(`.spos[data-pkg="${CSS.escape(x.package)}"]`); if (el) el.textContent = x.positionMs != null ? ' · ' + fmt(x.positionMs) : ''; });
 }
 $('followApp').onchange = () => act(async () => { await api('/api/settings', { followApp: $('followApp').value }); }, 'Saved');
 
