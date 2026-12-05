@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subtitle Overlay</title>
+<style>
+  :root {
+    --bg: #0f1724; --card: #1b2a41; --line: #2c3f5c; --text: #e6ecf5; --muted: #93a3bb;
+    --ok: #3ecf8e; --bad: #ff6b6b; --warn: #ffd166; --accent: #5aa9ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 18px; margin: 0 0 12px; display: flex; justify-content: space-between; align-items: baseline; }
+  h1 small { color: var(--muted); font-weight: normal; font-size: 13px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+  .card { background: var(--card); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .pos { font: 700 44px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; margin: 4px 0 8px; }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+  .row span:first-child { color: var(--muted); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .pill.playing { background: var(--ok); color: #062b1a; }
+  .pill.paused { background: var(--warn); color: #3b2c00; }
+  .pill.other { background: var(--line); color: var(--text); }
+  .center { text-align: center; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .title { text-align: center; color: var(--muted); min-height: 1.4em; }
+  button { background: var(--accent); color: #04121f; border: 0; border-radius: 10px;
+           padding: 10px 16px; font-weight: 600; font-size: 15px; width: 100%; }
+  button.off { background: var(--line); color: var(--text); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  .err { color: var(--bad); }
+  code { background: var(--bg); padding: 2px 4px; border-radius: 4px; font-size: 12px; word-break: break-all; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Subtitle Overlay <small id="ver"></small></h1>
+
+  <div class="card">
+    <div class="center"><span id="state" class="pill other">connecting…</span></div>
+    <div id="pos" class="pos">–:––.–</div>
+    <div id="title" class="title"></div>
+  </div>
+
+  <div class="card">
+    <h2>Overlay</h2>
+    <button id="toggle">…</button>
+  </div>
+
+  <div class="card">
+    <h2>Status</h2>
+    <div class="row"><span>Overlay permission</span><span id="pOverlay">–</span></div>
+    <div class="row"><span>Media session access</span><span id="pMedia">–</span></div>
+    <div class="row"><span>Overlay window</span><span id="attached">–</span></div>
+    <div class="row"><span>Reported position</span><span id="reported" class="mono">–</span></div>
+    <div class="row"><span>Since last update</span><span id="since" class="mono">–</span></div>
+    <div class="row"><span>Speed</span><span id="speed" class="mono">–</span></div>
+    <div class="row"><span>Duration</span><span id="duration" class="mono">–</span></div>
+    <div class="row"><span>Metadata keys</span><span id="keys" class="mono" style="text-align:right">–</span></div>
+    <div class="row"><span>Active sessions</span><span id="sessions" class="mono" style="text-align:right">–</span></div>
+    <div class="row"><span>Device</span><span id="device">–</span></div>
+    <div id="error" class="err"></div>
+    <div id="help"></div>
+  </div>
+
+  <div class="card">
+    <h2>Playback state changes (newest first)</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Time</th><th>State</th><th>Position</th><th>Expected</th><th>Jump</th></tr></thead>
+        <tbody id="events"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let last = null;        // last status JSON
+let fetchedAt = 0;      // performance.now() when it arrived
+
+function fmt(ms) {
+  if (ms == null) return '–:––.–';
+  const neg = ms < 0; ms = Math.abs(ms);
+  const t = Math.floor(ms / 100) % 10, s = Math.floor(ms / 1000) % 60;
+  const m = Math.floor(ms / 60000) % 60, h = Math.floor(ms / 3600000);
+  const p = n => String(n).padStart(2, '0');
+  return (neg ? '-' : '') + (h ? `${h}:${p(m)}:${p(s)}.${t}` : `${m}:${p(s)}.${t}`);
+}
+const yesNo = v => v ? '<span class="ok">✔ granted</span>' : '<span class="bad">✘ not granted</span>';
+
+function render() {
+  if (!last) return;
+  const p = last.prime;
+  // Smoothly extrapolate between polls while playing.
+  let live = p.livePositionMs;
+  if (live != null && p.stateName === 'playing') live += (performance.now() - fetchedAt) * (p.speed || 1);
+  $('pos').textContent = p.present ? fmt(live) : '–:––.–';
+  const st = $('state');
+  st.textContent = p.present ? p.stateName : 'Prime Video not playing';
+  st.className = 'pill ' + (p.stateName === 'playing' ? 'playing' : p.stateName === 'paused' ? 'paused' : 'other');
+  requestAnimationFrame(render);
+}
+
+function update(s) {
+  last = s; fetchedAt = performance.now();
+  const p = s.prime, md = p.metadata;
+  $('ver').textContent = 'v' + s.app.versionName;
+  $('title').textContent = md ? [md.title, md.subtitle].filter(Boolean).join(' · ') : '';
+  $('pOverlay').innerHTML = yesNo(s.permissions.overlay);
+  $('pMedia').innerHTML = yesNo(s.permissions.mediaSessions);
+  $('attached').textContent = s.overlay.attached ? 'shown on TV' : 'not attached';
+  $('reported').textContent = p.reportedPositionMs == null ? '–' : fmt(p.reportedPositionMs) + ` (${p.reportedPositionMs} ms)`;
+  $('since').textContent = p.msSinceUpdate == null ? '–' : (p.msSinceUpdate / 1000).toFixed(1) + ' s';
+  $('speed').textContent = p.speed == null ? '–' : p.speed;
+  $('duration').textContent = md && md.durationMs ? fmt(md.durationMs) : '–';
+  $('keys').textContent = md && md.keys.length ? md.keys.map(k => k.replace('android.media.metadata.', '')).join(', ') : '–';
+  $('sessions').textContent = s.activeSessions.length ? s.activeSessions.join(', ') : 'none';
+  $('device').textContent = `${s.device.manufacturer} ${s.device.model} · Android ${s.device.release} (API ${s.device.sdk})`;
+  $('error').textContent = s.service.lastError || '';
+  const help = [];
+  if (!s.permissions.overlay) help.push(`<code>appops set ${s.app.package} SYSTEM_ALERT_WINDOW allow</code>`);
+  if (!s.permissions.mediaSessions) help.push(`<code>cmd notification allow_listener ${s.app.package}/${s.app.package}.MediaListenerService</code>`);
+  $('help').innerHTML = help.length ? '<p>Run via Home Assistant <code>androidtv.adb_command</code>:</p>' + help.join('<br>') : '';
+  const btn = $('toggle');
+  btn.textContent = s.overlay.enabled ? 'Overlay ON · tap to hide' : 'Overlay OFF · tap to show';
+  btn.className = s.overlay.enabled ? '' : 'off';
+  $('events').innerHTML = s.events.map(e => {
+    // Where the new state says we are at the moment it arrived, minus where we expected to be.
+    // ~0 s for a plain pause; a big number means a seek / skip that Prime reported.
+    const actual = e.state === 'playing' ? e.positionMs + (e.elapsedMs - e.updateTimeMs) * e.speed : e.positionMs;
+    const jump = e.predictedMs == null ? '' : ((actual - e.predictedMs) / 1000).toFixed(1) + ' s';
+    const time = new Date(e.wallClockMs).toLocaleTimeString();
+    return `<tr><td>${time}</td><td>${e.state}</td><td class="mono">${fmt(e.positionMs)}</td>` +
+           `<td class="mono">${e.predictedMs == null ? '' : fmt(e.predictedMs)}</td><td class="mono">${jump}</td></tr>`;
+  }).join('') || '<tr><td colspan="5">No changes yet. Play, pause or seek in Prime Video.</td></tr>';
+}
+
+async function poll() {
+  try {
+    const r = await fetch('/api/status', { cache: 'no-store' });
+    update(await r.json());
+  } catch (e) {
+    $('state').textContent = 'Stick unreachable'; $('state').className = 'pill other';
+  }
+  setTimeout(poll, 500);
+}
+
+$('toggle').onclick = async () => {
+  if (!last) return;
+  const r = await fetch('/api/overlay?enabled=' + (!last.overlay.enabled), { method: 'POST' });
+  update(await r.json());
+};
+
+poll();
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
