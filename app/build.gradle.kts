@@ -12,15 +12,15 @@ android {
 
     defaultConfig {
         applicationId = "uk.garbledmess.subtitleoverlay"
-        // Fire OS 6 = API 25, Fire OS 7 = API 28, Fire OS 8 = API 30.
-        // 25 keeps older Sticks working; raise it once the test Stick's API level is confirmed.
-        minSdk = 25
+        // Fire OS 7 = API 28, Fire OS 8 = API 30. 26 is the floor because the ADB client used
+        // for automatic permission granting needs java.util.Base64 (API 26). Fire OS 6 (API 25) is out.
+        minSdk = 26
         targetSdk = 36
 
         // Bump BOTH on every change that gets merged. The release workflow publishes
         // a GitHub Release named v<versionName> whenever that tag doesn't exist yet.
-        versionCode = 4
-        versionName = "0.3.1"
+        versionCode = 5
+        versionName = "0.4.0"
     }
 
     signingConfigs {
@@ -65,6 +65,7 @@ android {
 }
 
 dependencies {
-    // The app itself uses only platform APIs, keeping the APK tiny.
+    // Minimal ADB client, used once to grant the app's own permissions without a PC.
+    implementation("dev.mobile:dadb:2.0.0")
     testImplementation("junit:junit:4.13.2")
 }

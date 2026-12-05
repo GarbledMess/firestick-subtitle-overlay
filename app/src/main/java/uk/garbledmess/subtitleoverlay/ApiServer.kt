@@ -119,6 +119,10 @@ class ApiServer(private val context: Context) {
             "GET /api/settings" -> ok(Settings.current.toJson(includeSecrets = false))
             "GET /api/search" -> ok(SearchState.toJson())
 
+            "POST /api/selfgrant" -> {
+                if (!SelfGrant.running) Thread({ SelfGrant.run(context.applicationContext) }, "SelfGrant").start()
+                ok(JSONObject().put("started", true))
+            }
             "POST /api/settings" -> {
                 val s = Settings.update { it.merge(r.json()) }
                 ok(s.toJson(includeSecrets = false))
@@ -256,6 +260,8 @@ class ApiServer(private val context: Context) {
             put("permissions", JSONObject().apply {
                 put("overlay", AppState.overlayGranted)
                 put("mediaSessions", AppState.listenerGranted)
+                put("selfGrantRunning", SelfGrant.running)
+                put("selfGrantResult", SelfGrant.lastResult ?: JSONObject.NULL)
             })
             put("overlay", JSONObject().apply {
                 put("enabled", Settings.current.enabled)

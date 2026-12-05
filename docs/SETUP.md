@@ -23,7 +23,7 @@ getprop ro.build.version.sdk; getprop ro.build.version.release
 | 28  | 9       | Fire OS 7 |
 | 30  | 11      | Fire OS 8 |
 
-The app currently has `minSdk = 25`, so any of these will install. Tell Claude the result so
+The app has `minSdk = 26`, so Fire OS 7 and 8 work; Fire OS 6 (API 25) does not. Tell Claude the result so
 `minSdk` can be raised and the permission commands checked against that version.
 
 ---
@@ -106,10 +106,24 @@ The app appears under "Your Apps & Channels" as **Subtitle Overlay**.
 
 ---
 
-## 4. Grant the two permissions (HA)
+## 4. Grant the two permissions (automatic)
 
-Run each line as a separate `adb_command`. These are the standard Android commands; they are
-**not yet tested on Fire OS**, so check each with the verify command after it.
+The app needs two special permissions: drawing over other apps, and reading video apps'
+playback position. Fire OS has no settings screen for either, so the app grants them itself
+through the Stick's own ADB, the same "ADB debugging" that Home Assistant uses.
+
+1. Make sure Settings → My Fire TV → Developer options → **ADB debugging** is on. It already is
+   if Home Assistant can talk to the Stick.
+2. Open **Subtitle Overlay** from Your Apps & Channels.
+3. The TV asks **"Allow USB debugging?"** for a new key. Tick **Always allow from this
+   computer** and press **OK**. This happens once.
+4. The app screen should then show both permissions as ✔ granted.
+
+If it doesn't work, press **Grant permissions automatically** on the TV or on the phone page
+to try again. The message on screen says what failed. This approach hasn't been tested on
+Fire OS yet. As a fallback, the manual commands are below.
+
+### Manual fallback (HA `adb_command`)
 
 **a) Draw over other apps (the overlay):**
 

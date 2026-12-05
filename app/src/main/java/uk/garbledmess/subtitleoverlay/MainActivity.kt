@@ -7,7 +7,6 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.util.TypedValue
 import android.widget.Button
 import android.widget.LinearLayout
@@ -54,6 +53,10 @@ class MainActivity : Activity() {
         }
         root.addView(status)
         root.addView(Button(this).apply {
+            text = "Grant permissions automatically"
+            setOnClickListener { startSelfGrant() }
+        })
+        root.addView(Button(this).apply {
             text = "Restart service"
             setOnClickListener {
                 stopService(android.content.Intent(this@MainActivity, OverlayService::class.java))
@@ -63,6 +66,14 @@ class MainActivity : Activity() {
 
         setContentView(ScrollView(this).apply { addView(root) })
         OverlayService.start(this)
+        // First run: try to grant the permissions straight away.
+        if (!SelfGrant.allGranted(this)) startSelfGrant()
+    }
+
+    private fun startSelfGrant() {
+        if (SelfGrant.running) return
+        val app = applicationContext
+        Thread({ SelfGrant.run(app) }, "SelfGrant").start()
     }
 
     override fun onResume() {
@@ -76,10 +87,9 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        val overlayOk = Settings.canDrawOverlays(this)
+        val overlayOk = SelfGrant.overlayGranted(this)
+        val listenerOk = SelfGrant.listenerGranted(this)
         val listener = ComponentName(this, MediaListenerService::class.java)
-        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: ""
-        val listenerOk = enabled.split(":").any { ComponentName.unflattenFromString(it) == listener }
         fun mark(ok: Boolean) = if (ok) "✔ granted" else "✘ NOT granted"
 
         val sb = StringBuilder()
@@ -90,8 +100,9 @@ class MainActivity : Activity() {
         sb.append("Following:              ${if (AppState.mediaPresent) "${AppState.mediaLabel} (${AppState.stateName(AppState.playbackState?.state)})" else "nothing playing"}\n")
         AppState.lastError?.let { sb.append("Last error:             $it\n") }
 
+        SelfGrant.lastResult?.let { if (!overlayOk || !listenerOk || SelfGrant.running) sb.append("\n$it\n") }
         if (!overlayOk || !listenerOk) {
-            sb.append("\nGrant with Home Assistant → androidtv.adb_command:\n")
+            sb.append("\nIf the automatic grant doesn't work, run these with adb\n(e.g. Home Assistant → androidtv.adb_command):\n")
             if (!overlayOk) sb.append("  appops set $packageName SYSTEM_ALERT_WINDOW allow\n")
             if (!listenerOk) sb.append("  cmd notification allow_listener ${listener.flattenToString()}\n")
             sb.append("Then press Restart service (or reopen the app).\n")
