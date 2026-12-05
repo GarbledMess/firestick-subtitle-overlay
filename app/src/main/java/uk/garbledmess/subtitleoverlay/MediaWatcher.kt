@@ -117,6 +117,14 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
             AppState.metadata = null
             return
         }
+        try {
+            readMetadata(md)
+        } finally {
+            AppState.metadata?.let { SubtitleEngine.onNowPlaying(it.title, it.subtitle) }
+        }
+    }
+
+    private fun readMetadata(md: MediaMetadata) {
         val duration = md.getLong(MediaMetadata.METADATA_KEY_DURATION).takeIf { it > 0 }
         val desc = md.description
         AppState.metadata = AppState.MetadataInfo(

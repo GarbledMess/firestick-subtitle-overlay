@@ -47,7 +47,7 @@ class OverlayService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var watcher: MediaWatcher
     private lateinit var overlay: OverlayWindow
-    private var server: StatusServer? = null
+    private var server: ApiServer? = null
     private var startedAt = 0L
 
     private val ticker = object : Runnable {
@@ -72,7 +72,7 @@ class OverlayService : Service() {
         AppState.serviceRunning = true
         watcher = MediaWatcher(this, handler)
         overlay = OverlayWindow(this)
-        server = StatusServer(applicationContext).also { it.start() }
+        server = ApiServer(applicationContext).also { it.start() }
         handler.post(retrier)
         handler.post(ticker)
     }
@@ -97,23 +97,32 @@ class OverlayService : Service() {
 
     private fun renderOverlay() {
         val now = SystemClock.elapsedRealtime()
-        val text: String? = when {
-            !AppState.overlayEnabled -> null
-            AppState.primePresent && AppState.playbackState != null -> {
-                val ps = AppState.playbackState!!
-                val pos = formatPosition(AppState.extrapolate(ps, now))
-                when (ps.state) {
-                    PlaybackState.STATE_PLAYING -> "$pos ▶"
-                    PlaybackState.STATE_PAUSED -> "$pos ❚❚"
-                    PlaybackState.STATE_BUFFERING -> "$pos …"
-                    else -> "$pos (${AppState.stateName(ps.state)})"
-                }
-            }
+        val s = Settings.current
+        val ps = AppState.playbackState
+        val live = AppState.livePositionMs(now)
+
+        // Subtitles.
+        val display = if (s.enabled && live != null) SubtitleEngine.displayAt(live, s) else null
+        overlay.showSubtitle(display?.first, display?.second ?: false, s)
+
+        // Small info box: flash messages, then the startup banner, then the optional clock.
+        val info: String? = when {
+            SubtitleEngine.flashText != null && now < SubtitleEngine.flashUntil -> SubtitleEngine.flashText
             now - startedAt < STARTUP_BANNER_MS ->
-                "Subtitle Overlay running · waiting for Prime Video\n${NetUtils.controlUrl()}"
+                "Subtitle Overlay ${BuildConfig.VERSION_NAME} · ${NetUtils.controlUrl()}"
+            s.showClock && live != null && ps != null -> {
+                val icon = when (ps.state) {
+                    PlaybackState.STATE_PLAYING -> "▶"
+                    PlaybackState.STATE_PAUSED -> "❚❚"
+                    PlaybackState.STATE_BUFFERING -> "…"
+                    else -> AppState.stateName(ps.state)
+                }
+                val off = SubtitleEngine.offsetMs
+                "${formatPosition(live)} $icon" + if (off != 0L) "  (${SubtitleEngine.formatOffset(off)})" else ""
+            }
             else -> null
         }
-        overlay.show(text)
+        overlay.showInfo(info)
     }
 
     private fun goForeground() {

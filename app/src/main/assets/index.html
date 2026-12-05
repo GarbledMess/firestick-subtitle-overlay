@@ -7,84 +7,222 @@
 <style>
   :root {
     --bg: #0f1724; --card: #1b2a41; --line: #2c3f5c; --text: #e6ecf5; --muted: #93a3bb;
-    --ok: #3ecf8e; --bad: #ff6b6b; --warn: #ffd166; --accent: #5aa9ff;
+    --ok: #3ecf8e; --bad: #ff6b6b; --warn: #ffd166; --accent: #5aa9ff; --field: #12203a;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 640px; margin: 0 auto; padding: 16px; }
-  h1 { font-size: 18px; margin: 0 0 12px; display: flex; justify-content: space-between; align-items: baseline; }
+  main { max-width: 640px; margin: 0 auto; padding: 12px 12px 40px; }
+  h1 { font-size: 18px; margin: 4px 4px 12px; display: flex; justify-content: space-between; align-items: baseline; }
   h1 small { color: var(--muted); font-weight: normal; font-size: 13px; }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
   .card { background: var(--card); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
-  .pos { font: 700 44px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; margin: 4px 0 8px; }
-  .row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
-  .row span:first-child { color: var(--muted); }
+  details.card > summary { cursor: pointer; list-style: none; }
+  details.card > summary::-webkit-details-marker { display: none; }
+  details.card > summary h2 { display: inline; margin: 0; }
+  details.card > summary::after { content: "▸"; float: right; color: var(--muted); }
+  details.card[open] > summary::after { content: "▾"; }
+  details.card[open] > summary { margin-bottom: 10px; }
+  .pos { font: 700 40px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; margin: 6px 0 4px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0; }
+  .row > span:first-child { color: var(--muted); }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
   .pill.playing { background: var(--ok); color: #062b1a; }
   .pill.paused { background: var(--warn); color: #3b2c00; }
   .pill.other { background: var(--line); color: var(--text); }
   .center { text-align: center; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
   .ok { color: var(--ok); } .bad { color: var(--bad); }
   .title { text-align: center; color: var(--muted); min-height: 1.4em; }
+  .preview { margin-top: 10px; min-height: 3.2em; display: flex; align-items: center; justify-content: center;
+             text-align: center; font-weight: 700; font-size: 17px; padding: 8px; border-radius: 8px;
+             background: #000; color: #fff; white-space: pre-line; }
+  .preview.empty { color: #4b5b73; font-weight: normal; font-size: 14px; }
   button { background: var(--accent); color: #04121f; border: 0; border-radius: 10px;
-           padding: 10px 16px; font-weight: 600; font-size: 15px; width: 100%; }
-  button.off { background: var(--line); color: var(--text); }
+           padding: 10px 14px; font-weight: 600; font-size: 15px; cursor: pointer; }
+  button.secondary { background: var(--line); color: var(--text); }
+  button.danger { background: transparent; color: var(--bad); border: 1px solid var(--line); }
+  button:disabled { opacity: .5; }
+  button.wide { width: 100%; }
+  .btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0; }
+  .btns button { padding: 12px 0; }
+  input, select { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+                  padding: 9px 10px; font-size: 15px; width: 100%; }
+  input[type=range] { padding: 0; accent-color: var(--accent); }
+  input[type=checkbox] { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+  .grid { display: grid; grid-template-columns: 1fr 64px 64px; gap: 8px; }
+  .inline { display: flex; gap: 8px; align-items: center; }
+  .inline > input, .inline > select { flex: 1; }
+  label.field { display: block; margin: 10px 0 4px; color: var(--muted); font-size: 13px; }
+  .list { margin-top: 8px; }
+  .item { border-top: 1px solid var(--line); padding: 8px 0; display: flex; gap: 10px; align-items: center; }
+  .item .grow { flex: 1; min-width: 0; }
+  .item .name { overflow-wrap: anywhere; }
+  .item.active .name { color: var(--ok); font-weight: 600; }
+  .cue { border-top: 1px solid var(--line); padding: 8px 4px; cursor: pointer; display: flex; gap: 10px; }
+  .cue:active { background: var(--line); }
+  .cue.now { background: #23395a; border-radius: 6px; }
+  .cue .t { color: var(--muted); font-size: 12px; min-width: 58px; padding-top: 2px; }
+  .badge { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--line); color: var(--muted); margin-left: 4px; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
   th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
   th { color: var(--muted); font-weight: 600; }
   .scroll { overflow-x: auto; }
-  .err { color: var(--bad); }
+  .err { color: var(--bad); white-space: pre-wrap; }
   code { background: var(--bg); padding: 2px 4px; border-radius: 4px; font-size: 12px; word-break: break-all; }
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #000d; color: #fff;
+           padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none;
+           max-width: 90vw; }
+  #toast.show { opacity: 1; }
 </style>
 </head>
 <body>
 <main>
   <h1>Subtitle Overlay <small id="ver"></small></h1>
 
+  <!-- Now playing -->
   <div class="card">
     <div class="center"><span id="state" class="pill other">connecting…</span></div>
     <div id="pos" class="pos">–:––.–</div>
     <div id="title" class="title"></div>
+    <div id="preview" class="preview empty">No subtitles loaded</div>
+    <div style="margin-top:10px"><button id="toggle" class="wide">…</button></div>
+    <div id="permHelp" class="err small"></div>
   </div>
 
-  <div class="card">
-    <h2>Overlay</h2>
-    <button id="toggle">…</button>
+  <!-- Timing -->
+  <div class="card" id="timingCard">
+    <h2>Timing</h2>
+    <div class="row"><span>Offset <span class="small">(+ = later)</span></span><span id="offset" class="mono" style="font-size:20px">–</span></div>
+    <div class="btns">
+      <button class="secondary" data-delta="-5000">−5 s</button>
+      <button class="secondary" data-delta="-500">−0.5</button>
+      <button class="secondary" data-delta="500">+0.5</button>
+      <button class="secondary" data-delta="5000">+5 s</button>
+    </div>
+    <div class="inline">
+      <input id="offsetInput" type="number" step="0.1" inputmode="decimal" placeholder="Offset in seconds">
+      <button id="offsetSet" class="secondary">Set</button>
+      <button id="offsetReset" class="secondary">0</button>
+    </div>
+    <label class="field">Tap a line the moment you hear it to sync</label>
+    <div id="cues" class="list"><div class="muted small">Load subtitles to see lines here.</div></div>
+    <label class="field">Speed correction (if subtitles drift further out of sync over time)</label>
+    <select id="timeScale">
+      <option value="1">None</option>
+      <option value="0.959040959">Subtitles made for 25 fps (PAL) → 23.976</option>
+      <option value="1.042708333">Subtitles made for 23.976 fps → 25</option>
+      <option value="0.999000999">Subtitles made for 24 fps → 23.976</option>
+      <option value="1.001">Subtitles made for 23.976 fps → 24</option>
+    </select>
   </div>
 
+  <!-- Find online -->
   <div class="card">
-    <h2>Status</h2>
+    <h2>Find subtitles online</h2>
+    <div id="sourceHelp" class="muted small" style="margin-bottom:8px"></div>
+    <div class="grid">
+      <input id="q" placeholder="Show or film title">
+      <input id="season" type="number" min="0" inputmode="numeric" placeholder="S">
+      <input id="episode" type="number" min="0" inputmode="numeric" placeholder="E">
+    </div>
+    <div class="inline" style="margin-top:8px">
+      <input id="qlang" placeholder="Languages, e.g. en,fr">
+      <button id="searchBtn">Search</button>
+    </div>
+    <div id="searchErr" class="err small"></div>
+    <div id="results" class="list"></div>
+  </div>
+
+  <!-- Library -->
+  <div class="card">
+    <h2>Your subtitles</h2>
+    <input id="file" type="file" accept=".srt,.vtt,.webvtt,.ass,.ssa,.sub,.sbv,.smi,.sami,.ttml,.dfxp,.xml,.txt,.mpl,.zip,.gz,application/zip,text/*">
+    <div class="inline" style="margin-top:8px">
+      <input id="url" type="url" placeholder="…or paste a link to a subtitle file / zip">
+      <button id="fetchBtn" class="secondary">Get</button>
+    </div>
+    <div class="muted small" style="margin-top:6px">SRT, WebVTT, ASS/SSA, MicroDVD and SubViewer .sub, SBV, SAMI, TTML/DFXP, MPL2, and .zip/.gz files containing them. Text encoding is detected automatically.</div>
+    <div id="library" class="list"></div>
+  </div>
+
+  <!-- Appearance -->
+  <details class="card" id="appearance">
+    <summary><h2>Appearance</h2></summary>
+    <label class="field">Text size <span id="sizeVal" class="mono"></span></label>
+    <input id="textSizeSp" type="range" min="16" max="60" step="1">
+    <label class="field">Distance from edge <span id="marginVal" class="mono"></span></label>
+    <input id="marginPercent" type="range" min="0" max="40" step="1">
+    <label class="field">Background box <span id="bgVal" class="mono"></span></label>
+    <input id="backgroundOpacity" type="range" min="0" max="100" step="5">
+    <label class="field">Text colour</label>
+    <select id="textColor">
+      <option value="#ffffff">White</option>
+      <option value="#ffff66">Yellow</option>
+      <option value="#e6e6e6">Light grey</option>
+      <option value="#66ffff">Cyan</option>
+    </select>
+    <div class="row"><span>Black outline</span><input id="outline" type="checkbox"></div>
+    <div class="row"><span>Hide sound descriptions like [door slams]</span><input id="hideHearingImpaired" type="checkbox"></div>
+    <div class="row"><span>Show playback clock on TV</span><input id="showClock" type="checkbox"></div>
+  </details>
+
+  <!-- Settings -->
+  <details class="card" id="settings">
+    <summary><h2>Settings &amp; online sources</h2></summary>
+    <label class="field">Subtitle languages (ISO codes, preferred first)</label>
+    <input id="languages" placeholder="en">
+    <div class="row"><span>Auto-load the subtitles you used last time for the same episode</span><input id="autoLoad" type="checkbox"></div>
+    <label class="field">When a new episode starts without subtitles</label>
+    <select id="autoSearch">
+      <option value="off">Do nothing</option>
+      <option value="search">Search online and wait for me to pick</option>
+      <option value="download">Search and load the best match automatically</option>
+    </select>
+    <div class="row"><span>Prefer hearing-impaired (SDH) versions</span><input id="preferHearingImpaired" type="checkbox"></div>
+
+    <label class="field">OpenSubtitles.com API key <span id="osKeyState" class="badge"></span></label>
+    <input id="openSubtitlesApiKey" type="password" autocomplete="off" placeholder="Leave blank to keep current">
+    <label class="field">OpenSubtitles.com username (optional, raises the download limit)</label>
+    <input id="openSubtitlesUsername" autocomplete="off">
+    <label class="field">OpenSubtitles.com password <span id="osPassState" class="badge"></span></label>
+    <input id="openSubtitlesPassword" type="password" autocomplete="off" placeholder="Leave blank to keep current">
+    <label class="field">SubDL API key <span id="subdlKeyState" class="badge"></span></label>
+    <input id="subdlApiKey" type="password" autocomplete="off" placeholder="Leave blank to keep current">
+    <div class="muted small" style="margin:8px 0">Keys are stored only on the Fire TV Stick and are never sent back to this page. To remove one, type a single space and save.</div>
+    <button id="saveSettings" class="wide">Save settings</button>
+  </details>
+
+  <!-- Diagnostics -->
+  <details class="card">
+    <summary><h2>Diagnostics</h2></summary>
     <div class="row"><span>Overlay permission</span><span id="pOverlay">–</span></div>
     <div class="row"><span>Media session access</span><span id="pMedia">–</span></div>
     <div class="row"><span>Overlay window</span><span id="attached">–</span></div>
     <div class="row"><span>Reported position</span><span id="reported" class="mono">–</span></div>
     <div class="row"><span>Since last update</span><span id="since" class="mono">–</span></div>
-    <div class="row"><span>Speed</span><span id="speed" class="mono">–</span></div>
     <div class="row"><span>Duration</span><span id="duration" class="mono">–</span></div>
-    <div class="row"><span>Metadata keys</span><span id="keys" class="mono" style="text-align:right">–</span></div>
-    <div class="row"><span>Active sessions</span><span id="sessions" class="mono" style="text-align:right">–</span></div>
-    <div class="row"><span>Device</span><span id="device">–</span></div>
-    <div id="error" class="err"></div>
-    <div id="help"></div>
-  </div>
-
-  <div class="card">
-    <h2>Playback state changes (newest first)</h2>
+    <div class="row"><span>Metadata keys</span><span id="keys" class="mono small" style="text-align:right">–</span></div>
+    <div class="row"><span>Episode key</span><span id="npKey" class="mono small" style="text-align:right">–</span></div>
+    <div class="row"><span>Active sessions</span><span id="sessions" class="mono small" style="text-align:right">–</span></div>
+    <div class="row"><span>Device</span><span id="device" class="small">–</span></div>
+    <div id="error" class="err small"></div>
+    <h2 style="margin-top:12px">Playback state changes</h2>
     <div class="scroll">
       <table>
         <thead><tr><th>Time</th><th>State</th><th>Position</th><th>Expected</th><th>Jump</th></tr></thead>
         <tbody id="events"></tbody>
       </table>
     </div>
-  </div>
+  </details>
 </main>
+<div id="toast"></div>
 
 <script>
 const $ = id => document.getElementById(id);
-let last = null;        // last status JSON
-let fetchedAt = 0;      // performance.now() when it arrived
+let last = null, fetchedAt = 0, library = null, searchShownFor = null, shownResults = -1;
 
 function fmt(ms) {
   if (ms == null) return '–:––.–';
@@ -94,73 +232,244 @@ function fmt(ms) {
   const p = n => String(n).padStart(2, '0');
   return (neg ? '-' : '') + (h ? `${h}:${p(m)}:${p(s)}.${t}` : `${m}:${p(s)}.${t}`);
 }
+const fmtOffset = ms => (ms >= 0 ? '+' : '−') + (Math.abs(ms) / 1000).toFixed(1) + ' s';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const yesNo = v => v ? '<span class="ok">✔ granted</span>' : '<span class="bad">✘ not granted</span>';
 
+function toast(msg, isErr) {
+  const t = $('toast'); t.textContent = msg; t.style.color = isErr ? '#ff9b9b' : '#fff';
+  t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+async function api(path, body, raw) {
+  const init = body === undefined ? {} : { method: 'POST', body: raw ? body : JSON.stringify(body),
+    headers: raw ? {} : { 'Content-Type': 'application/json' } };
+  const r = await fetch(path, { cache: 'no-store', ...init });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+async function act(fn, okMsg) {
+  try { const r = await fn(); if (okMsg) toast(okMsg); return r; }
+  catch (e) { toast(e.message, true); }
+}
+
+// ------------------------------------------------------------------ status
 function render() {
   requestAnimationFrame(render);
   if (!last) return;
   const p = last.prime;
-  // Smoothly extrapolate between polls while playing.
   let live = p.livePositionMs;
   if (live != null && p.stateName === 'playing') live += (performance.now() - fetchedAt) * (p.speed || 1);
   $('pos').textContent = p.present ? fmt(live) : '–:––.–';
-  const st = $('state');
-  st.textContent = p.present ? p.stateName : 'Prime Video not playing';
-  st.className = 'pill ' + (p.stateName === 'playing' ? 'playing' : p.stateName === 'paused' ? 'paused' : 'other');
 }
 
 function update(s) {
+  if (!s || !s.prime) return;
   last = s; fetchedAt = performance.now();
-  const p = s.prime, md = p.metadata;
+  const p = s.prime, md = p.metadata, sub = s.subtitles;
   $('ver').textContent = 'v' + s.app.versionName;
+  const st = $('state');
+  st.textContent = p.present ? p.stateName : 'Prime Video not playing';
+  st.className = 'pill ' + (p.stateName === 'playing' ? 'playing' : p.stateName === 'paused' ? 'paused' : 'other');
   $('title').textContent = md ? [md.title, md.subtitle].filter(Boolean).join(' · ') : '';
+
+  const pv = $('preview');
+  if (!sub.item) { pv.textContent = 'No subtitles loaded'; pv.className = 'preview empty'; }
+  else if (sub.currentText) { pv.textContent = sub.currentText; pv.className = 'preview'; }
+  else { pv.textContent = '(no line right now)'; pv.className = 'preview empty'; }
+
+  const btn = $('toggle');
+  btn.textContent = s.overlay.enabled ? 'Subtitles ON · tap to hide' : 'Subtitles OFF · tap to show';
+  btn.className = 'wide' + (s.overlay.enabled ? '' : ' secondary');
+
+  const help = [];
+  if (!s.permissions.overlay) help.push(`Overlay permission missing: <code>appops set ${s.app.package} SYSTEM_ALERT_WINDOW allow</code>`);
+  if (!s.permissions.mediaSessions) help.push(`Media access missing: <code>cmd notification allow_listener ${s.app.package}/${s.app.package}.MediaListenerService</code>`);
+  $('permHelp').innerHTML = help.join('<br>');
+
+  $('offset').textContent = sub.item ? fmtOffset(sub.offsetMs) : '–';
+  if (document.activeElement !== $('timeScale')) {
+    const opt = [...$('timeScale').options].find(o => Math.abs(parseFloat(o.value) - (sub.timeScale ?? 1)) < 1e-6);
+    $('timeScale').value = opt ? opt.value : '1';
+  }
+  document.querySelectorAll('[data-delta]').forEach(b => b.disabled = !sub.item);
+
+  // Prefill the search with what Prime is playing (once per episode).
+  if (sub.suggestedQuery && searchShownFor !== sub.nowPlayingKey) {
+    searchShownFor = sub.nowPlayingKey;
+    $('q').value = sub.suggestedQuery.query || '';
+    $('season').value = sub.suggestedQuery.season ?? '';
+    $('episode').value = sub.suggestedQuery.episode ?? '';
+  }
+  if (!s.search.running && s.search.count !== shownResults) loadSearch();
+  const src = s.sources;
+  $('sourceHelp').innerHTML = (!src.opensubtitles && !src.subdl)
+    ? 'Add a free OpenSubtitles or SubDL API key under <b>Settings &amp; online sources</b> to search.'
+    : 'Searching: ' + [src.opensubtitles && 'OpenSubtitles', src.subdl && 'SubDL'].filter(Boolean).join(' + ');
+
+  // Diagnostics
   $('pOverlay').innerHTML = yesNo(s.permissions.overlay);
   $('pMedia').innerHTML = yesNo(s.permissions.mediaSessions);
-  $('attached').textContent = s.overlay.attached ? 'shown on TV' : 'not attached';
-  $('reported').textContent = p.reportedPositionMs == null ? '–' : fmt(p.reportedPositionMs) + ` (${p.reportedPositionMs} ms)`;
+  $('attached').textContent = s.overlay.attached ? 'on TV' : 'not attached';
+  $('reported').textContent = p.reportedPositionMs == null ? '–' : fmt(p.reportedPositionMs);
   $('since').textContent = p.msSinceUpdate == null ? '–' : (p.msSinceUpdate / 1000).toFixed(1) + ' s';
-  $('speed').textContent = p.speed == null ? '–' : p.speed;
   $('duration').textContent = md && md.durationMs ? fmt(md.durationMs) : '–';
   $('keys').textContent = md && md.keys.length ? md.keys.map(k => k.replace('android.media.metadata.', '')).join(', ') : '–';
+  $('npKey').textContent = sub.nowPlayingKey || '–';
   $('sessions').textContent = s.activeSessions.length ? s.activeSessions.join(', ') : 'none';
   $('device').textContent = `${s.device.manufacturer} ${s.device.model} · Android ${s.device.release} (API ${s.device.sdk})`;
   $('error').textContent = s.service.lastError || '';
-  const help = [];
-  if (!s.permissions.overlay) help.push(`<code>appops set ${s.app.package} SYSTEM_ALERT_WINDOW allow</code>`);
-  if (!s.permissions.mediaSessions) help.push(`<code>cmd notification allow_listener ${s.app.package}/${s.app.package}.MediaListenerService</code>`);
-  $('help').innerHTML = help.length ? '<p>Run via Home Assistant <code>androidtv.adb_command</code>:</p>' + help.join('<br>') : '';
-  const btn = $('toggle');
-  btn.textContent = s.overlay.enabled ? 'Overlay ON · tap to hide' : 'Overlay OFF · tap to show';
-  btn.className = s.overlay.enabled ? '' : 'off';
   $('events').innerHTML = s.events.map(e => {
-    // Where the new state says we are at the moment it arrived, minus where we expected to be.
-    // ~0 s for a plain pause; a big number means a seek / skip that Prime reported.
     const actual = e.state === 'playing' ? e.positionMs + (e.elapsedMs - e.updateTimeMs) * e.speed : e.positionMs;
     const jump = e.predictedMs == null ? '' : ((actual - e.predictedMs) / 1000).toFixed(1) + ' s';
-    const time = new Date(e.wallClockMs).toLocaleTimeString();
-    return `<tr><td>${time}</td><td>${e.state}</td><td class="mono">${fmt(e.positionMs)}</td>` +
+    return `<tr><td>${new Date(e.wallClockMs).toLocaleTimeString()}</td><td>${e.state}</td><td class="mono">${fmt(e.positionMs)}</td>` +
            `<td class="mono">${e.predictedMs == null ? '' : fmt(e.predictedMs)}</td><td class="mono">${jump}</td></tr>`;
-  }).join('') || '<tr><td colspan="5">No changes yet. Play, pause or seek in Prime Video.</td></tr>';
+  }).join('') || '<tr><td colspan="5">No changes yet.</td></tr>';
+
+  if (library && library.activeId !== (sub.item ? sub.item.id : null)) loadLibrary();
 }
 
 async function poll() {
-  try {
-    const r = await fetch('/api/status', { cache: 'no-store' });
-    update(await r.json());
-  } catch (e) {
-    $('state').textContent = 'Stick unreachable'; $('state').className = 'pill other';
-  }
+  try { update(await api('/api/status')); }
+  catch (e) { $('state').textContent = 'Stick unreachable'; $('state').className = 'pill other'; }
   setTimeout(poll, 500);
 }
 
-$('toggle').onclick = async () => {
-  if (!last) return;
-  const r = await fetch('/api/overlay?enabled=' + (!last.overlay.enabled), { method: 'POST' });
-  update(await r.json());
+// ------------------------------------------------------------------ timing
+document.querySelectorAll('[data-delta]').forEach(b =>
+  b.onclick = () => act(async () => update(await api('/api/offset', { deltaMs: +b.dataset.delta }))));
+$('offsetSet').onclick = () => {
+  const v = parseFloat($('offsetInput').value);
+  if (isNaN(v)) return toast('Enter seconds, e.g. 1.5 or -2', true);
+  act(async () => update(await api('/api/offset', { offsetMs: Math.round(v * 1000) })), 'Offset set');
+};
+$('offsetReset').onclick = () => act(async () => update(await api('/api/offset', { offsetMs: 0 })), 'Offset reset');
+$('timeScale').onchange = () => act(async () => update(await api('/api/timescale', { scale: parseFloat($('timeScale').value) })), 'Speed correction set');
+
+async function loadCues() {
+  try {
+    const j = await api('/api/cues');
+    $('cues').innerHTML = j.cues.length ? j.cues.map(c =>
+      `<div class="cue${c.active ? ' now' : ''}" data-i="${c.index}"><span class="t mono">${fmt(c.primeMs)}</span><span>${esc(c.text).replace(/\n/g, '<br>')}</span></div>`
+    ).join('') : '<div class="muted small">Load subtitles to see lines here.</div>';
+    $('cues').querySelectorAll('.cue').forEach(el => el.onclick = () =>
+      act(async () => update(await api('/api/sync', { index: +el.dataset.i })), 'Synced to that line'));
+  } catch (e) {}
+}
+setInterval(() => { if (last && last.subtitles.item) loadCues(); }, 1500);
+
+// ------------------------------------------------------------------ search
+function renderResults(j) {
+  shownResults = j.results.length;
+  $('searchErr').textContent = (j.errors || []).join('\n');
+  const remaining = j.openSubtitlesRemaining != null ? `<div class="muted small">OpenSubtitles downloads left today: ${j.openSubtitlesRemaining}</div>` : '';
+  const auto = j.trigger === 'auto' && j.results.length ? '<div class="muted small">Found automatically for what Prime is playing:</div>' : '';
+  $('results').innerHTML = remaining + auto + (j.results.length ? j.results.map((r, i) => `
+    <div class="item"><div class="grow">
+      <div class="name">${esc(r.release || r.title)}</div>
+      <div class="muted small">${esc(r.title)}${r.season ? ` · S${r.season}` : ''}${r.episode ? `E${r.episode}` : ''}
+        <span class="badge">${esc(r.language)}</span><span class="badge">${r.source === 'subdl' ? 'SubDL' : 'OpenSubtitles'}</span>${r.hearingImpaired ? '<span class="badge">SDH</span>' : ''}${r.downloads ? `<span class="badge">${r.downloads.toLocaleString()}↓</span>` : ''}</div>
+    </div><button data-r="${i}">Load</button></div>`).join('')
+    : (j.query ? '<div class="muted small">No results.</div>' : ''));
+  $('results').querySelectorAll('[data-r]').forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = '…';
+    await act(async () => { update(await api('/api/search/download', { index: +b.dataset.r })); loadLibrary(); }, 'Loaded');
+    b.disabled = false; b.textContent = 'Load';
+  });
+}
+async function loadSearch() { try { renderResults(await api('/api/search')); } catch (e) {} }
+$('searchBtn').onclick = async () => {
+  const b = $('searchBtn'); b.disabled = true; b.textContent = '…';
+  await act(async () => renderResults(await api('/api/search', {
+    query: $('q').value, season: +$('season').value || 0, episode: +$('episode').value || 0, languages: $('qlang').value })));
+  b.disabled = false; b.textContent = 'Search';
 };
 
-poll();
-requestAnimationFrame(render);
+// ------------------------------------------------------------------ library
+const charsets = ['auto','UTF-8','windows-1252','ISO-8859-15','windows-1250','windows-1251','windows-1253',
+  'windows-1254','windows-1255','windows-1256','windows-1257','KOI8-R','GBK','Big5','Shift_JIS','EUC-KR','UTF-16LE','UTF-16BE'];
+async function loadLibrary() {
+  try { library = await api('/api/library'); } catch (e) { return; }
+  $('library').innerHTML = library.items.length ? library.items.map(it => {
+    const active = it.id === library.activeId;
+    const cs = active ? `<select data-cs="${it.id}" class="small" style="margin-top:6px">${charsets.map(c =>
+      `<option value="${c}" ${(it.forcedCharset || 'auto') === c ? 'selected' : ''}>${c === 'auto' ? 'Encoding: auto (' + esc(it.charset) + ')' : c}</option>`).join('')}</select>` : '';
+    return `<div class="item${active ? ' active' : ''}"><div class="grow">
+      <div class="name">${active ? '▶ ' : ''}${esc(it.name)}</div>
+      <div class="muted small">${esc(it.format)} · ${it.cueCount} lines · ${fmt(it.durationMs).replace(/\.\d$/, '')} · ${esc(it.source)}${it.offsetMs ? ' · ' + fmtOffset(it.offsetMs) : ''}</div>
+      ${cs}</div>
+      ${active ? `<button class="secondary" data-unload>Unload</button>` : `<button class="secondary" data-load="${it.id}">Use</button>`}
+      <button class="danger" data-del="${it.id}" title="Delete">✕</button></div>`;
+  }).join('') : '<div class="muted small" style="margin-top:8px">Nothing stored yet.</div>';
+  $('library').querySelectorAll('[data-load]').forEach(b => b.onclick = () =>
+    act(async () => { update(await api('/api/library/select', { id: b.dataset.load })); loadLibrary(); }, 'Loaded'));
+  $('library').querySelectorAll('[data-unload]').forEach(b => b.onclick = () =>
+    act(async () => { update(await api('/api/library/unload', {})); loadLibrary(); }));
+  $('library').querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+    if (!confirm('Delete this subtitle file from the Stick?')) return;
+    act(async () => { await api('/api/library/delete', { id: b.dataset.del }); loadLibrary(); }, 'Deleted');
+  });
+  $('library').querySelectorAll('[data-cs]').forEach(sel => sel.onchange = () =>
+    act(async () => { await api('/api/library/charset', { id: sel.dataset.cs, charset: sel.value }); loadLibrary(); loadCues(); }, 'Encoding changed'));
+}
+$('file').onchange = async () => {
+  const f = $('file').files[0]; if (!f) return;
+  await act(async () => {
+    await api('/api/upload?name=' + encodeURIComponent(f.name), await f.arrayBuffer(), true);
+    loadLibrary();
+  }, 'Uploaded and loaded ' + f.name);
+  $('file').value = '';
+};
+$('fetchBtn').onclick = () => act(async () => {
+  await api('/api/fetch', { url: $('url').value }); $('url').value = ''; loadLibrary();
+}, 'Downloaded and loaded');
+
+// ------------------------------------------------------------------ appearance & settings
+const appearanceIds = ['textSizeSp', 'marginPercent', 'backgroundOpacity', 'textColor', 'outline', 'hideHearingImpaired', 'showClock'];
+function fillSettings(s) {
+  if (!s) return;
+  for (const id of appearanceIds.concat(['languages', 'autoLoad', 'autoSearch', 'preferHearingImpaired', 'openSubtitlesUsername'])) {
+    const el = $(id);
+    if (el.type === 'checkbox') el.checked = !!s[id]; else el.value = s[id];
+  }
+  $('osKeyState').textContent = s.openSubtitlesApiKeySet ? 'set' : 'not set';
+  $('osPassState').textContent = s.openSubtitlesPasswordSet ? 'set' : 'not set';
+  $('subdlKeyState').textContent = s.subdlApiKeySet ? 'set' : 'not set';
+  if (!$('qlang').value) $('qlang').value = s.languages;
+  labels();
+}
+function labels() {
+  $('sizeVal').textContent = $('textSizeSp').value + ' sp';
+  $('marginVal').textContent = $('marginPercent').value + '%';
+  $('bgVal').textContent = $('backgroundOpacity').value == 0 ? 'off' : $('backgroundOpacity').value + '%';
+}
+// Appearance changes apply on the TV straight away.
+for (const id of appearanceIds) {
+  const el = $(id);
+  el.addEventListener('change', () => {
+    labels();
+    const v = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+    act(async () => fillSettings(await api('/api/settings', { [id]: v })));
+  });
+  if (el.type === 'range') el.addEventListener('input', labels);
+}
+$('saveSettings').onclick = () => {
+  const body = {
+    languages: $('languages').value, autoLoad: $('autoLoad').checked, autoSearch: $('autoSearch').value,
+    preferHearingImpaired: $('preferHearingImpaired').checked, openSubtitlesUsername: $('openSubtitlesUsername').value,
+  };
+  for (const id of ['openSubtitlesApiKey', 'openSubtitlesPassword', 'subdlApiKey']) {
+    const v = $(id).value;
+    if (v) body[id] = v.trim() === '' ? '' : v;   // a single space clears the stored value
+    $(id).value = '';
+  }
+  act(async () => fillSettings(await api('/api/settings', body)), 'Settings saved');
+};
+$('toggle').onclick = () => last && act(async () => update(await api('/api/overlay?enabled=' + !last.overlay.enabled, {})));
+
+act(async () => fillSettings(await api('/api/settings')));
+loadLibrary(); poll(); requestAnimationFrame(render);
 </script>
 </body>
 </html>

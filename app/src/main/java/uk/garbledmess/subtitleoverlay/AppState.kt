@@ -19,7 +19,6 @@ object AppState {
     @Volatile var serviceRunning = false
     @Volatile var listenerGranted = false
     @Volatile var overlayGranted = false
-    @Volatile var overlayEnabled = true
     @Volatile var overlayAttached = false
     @Volatile var lastError: String? = null
 

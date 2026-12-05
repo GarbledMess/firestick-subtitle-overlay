@@ -142,7 +142,10 @@ object CueText {
      */
     fun removeHearingImpaired(html: String): String {
         val lines = html.split("<br>").map { line ->
-            line.replace(hiBrackets, "").replace(speakerLabel, "$1").replace(Regex("""\s{2,}"""), " ").trimEnd()
+            line.replace(hiBrackets, "").replace(speakerLabel, "$1").replace(Regex("""\s{2,}"""), " ")
+                .replace(Regex("""^((?:<[^/>][^>]*>)*)\s+"""), "$1")
+                .replace(Regex("""\s+((?:</[^>]+>)*)$"""), "$1")
+                .trim()
         }.filterNot { it.isBlank() || dashOnly.matches(it) || toPlain(it).isBlank() }
         // A single remaining dialogue line doesn't need its leading dash.
         val cleaned = if (lines.size == 1) listOf(lines[0].replaceFirst(Regex("""^(\s*(?:<[^>]+>)*)\s*-\s*"""), "$1")) else lines

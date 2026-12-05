@@ -96,7 +96,7 @@ class MainActivity : Activity() {
             if (!listenerOk) sb.append("  cmd notification allow_listener ${listener.flattenToString()}\n")
             sb.append("Then press Restart service (or reopen the app).\n")
         } else {
-            sb.append("\nAll set. Open Prime Video; the position shows at the bottom of the screen.\n")
+            sb.append("\nAll set. Open the control page on your phone to load subtitles, then play something in Prime Video.\n")
         }
         status.text = sb.toString()
     }
