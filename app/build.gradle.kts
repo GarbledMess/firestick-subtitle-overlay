@@ -19,8 +19,8 @@ android {
 
         // Bump BOTH on every change that gets merged. The release workflow publishes
         // a GitHub Release named v<versionName> whenever that tag doesn't exist yet.
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.3.1"
     }
 
     signingConfigs {
@@ -30,7 +30,9 @@ android {
                 storeType = "pkcs12"
                 storePassword = System.getenv("SIGNING_STORE_PASSWORD")
                 keyAlias = System.getenv("SIGNING_KEY_ALIAS")
-                keyPassword = System.getenv("SIGNING_KEY_PASSWORD") ?: System.getenv("SIGNING_STORE_PASSWORD")
+                // An unset GitHub secret arrives as an empty string, not null, so treat empty as missing.
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")?.takeIf { it.isNotEmpty() }
+                    ?: System.getenv("SIGNING_STORE_PASSWORD")
             }
         }
     }
