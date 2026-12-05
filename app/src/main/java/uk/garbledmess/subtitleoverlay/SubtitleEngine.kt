@@ -11,10 +11,10 @@ import uk.garbledmess.subtitleoverlay.subtitle.TextDecoding
 import java.util.concurrent.Executors
 
 /**
- * The loaded subtitle track and its timing, plus the automation that reacts to Prime's
- * now-playing metadata (auto-load / auto-search).
+ * The loaded subtitle track and its timing, plus the automation that reacts to the followed
+ * app's now-playing metadata (auto-load / auto-search).
  *
- * Timing: subtitle time = (Prime position − offset) × timeScale.
+ * Timing: subtitle time = (video position − offset) × timeScale.
  * A positive offset makes subtitles appear later.
  */
 object SubtitleEngine {
@@ -26,7 +26,7 @@ object SubtitleEngine {
     @Volatile var item: Library.Item? = null
         private set
 
-    /** Current now-playing key (from Prime metadata), and what we derived from it. */
+    /** Current now-playing key (app + metadata), and what we derived from it. */
     @Volatile var nowPlayingKey: String? = null
         private set
     @Volatile var nowPlayingQuery: SearchQuery? = null
@@ -46,12 +46,12 @@ object SubtitleEngine {
     val offsetMs: Long get() = item?.offsetMs ?: 0
     val timeScale: Double get() = item?.timeScale ?: 1.0
 
-    fun subtitleTime(primeMs: Long): Long = ((primeMs - offsetMs) * timeScale).toLong()
+    fun subtitleTime(videoMs: Long): Long = ((videoMs - offsetMs) * timeScale).toLong()
 
-    /** HTML to display at Prime position [primeMs], and whether it should go at the top. */
-    fun displayAt(primeMs: Long, settings: Settings): Pair<String, Boolean>? {
+    /** HTML to display at video position [videoMs], and whether it should go at the top. */
+    fun displayAt(videoMs: Long, settings: Settings): Pair<String, Boolean>? {
         val t = track ?: return null
-        val cues = t.activeAt(subtitleTime(primeMs))
+        val cues = t.activeAt(subtitleTime(videoMs))
         if (cues.isEmpty()) return null
         var html = cues.joinToString("<br>") { it.html }
         if (settings.hideHearingImpaired) html = CueText.removeHearingImpaired(html)
@@ -87,15 +87,15 @@ object SubtitleEngine {
     }
 
     /** Makes cue [index] start right now (tap a line on the phone when you hear it). */
-    fun syncCueToNow(index: Int, primeMs: Long) {
+    fun syncCueToNow(index: Int, videoMs: Long) {
         val cue = track?.cues?.getOrNull(index) ?: return
-        setOffset(primeMs - (cue.startMs / timeScale).toLong())
+        setOffset(videoMs - (cue.startMs / timeScale).toLong())
     }
 
     /** Cues around the current position, for the phone page's tap-to-sync list. */
-    fun cuesAround(primeMs: Long, before: Int = 4, after: Int = 8): JSONArray {
+    fun cuesAround(videoMs: Long, before: Int = 4, after: Int = 8): JSONArray {
         val t = track ?: return JSONArray()
-        val st = subtitleTime(primeMs)
+        val st = subtitleTime(videoMs)
         val idx = t.lastStartingAtOrBefore(st)
         val from = (idx - before + 1).coerceAtLeast(0)
         val to = (idx + after).coerceAtMost(t.size - 1)
@@ -105,8 +105,8 @@ object SubtitleEngine {
             arr.put(JSONObject().apply {
                 put("index", i)
                 put("startMs", c.startMs)
-                // Where this cue lands on Prime's clock with the current offset.
-                put("primeMs", (c.startMs / timeScale).toLong() + offsetMs)
+                // Where this cue lands on the video's clock with the current offset.
+                put("videoMs", (c.startMs / timeScale).toLong() + offsetMs)
                 put("text", c.plainText)
                 put("active", st >= c.startMs && st < c.endMs)
             })
@@ -116,9 +116,9 @@ object SubtitleEngine {
 
     // ------------------------------------------------------------ automation
 
-    /** Called (on any thread) when Prime's metadata changes. */
-    fun onNowPlaying(title: String?, subtitle: String?) {
-        val key = titleKey(title, subtitle)
+    /** Called (on any thread) when the followed app's metadata changes. */
+    fun onNowPlaying(packageName: String?, title: String?, subtitle: String?) {
+        val key = titleKey(packageName, title, subtitle)
         if (key == nowPlayingKey) return
         nowPlayingKey = key
         nowPlayingQuery = key?.let { buildQuery(title, subtitle, Settings.current) }
@@ -164,9 +164,10 @@ object SubtitleEngine {
         return items.first()
     }
 
-    fun titleKey(title: String?, subtitle: String?): String? {
+    /** "package | title | subtitle": remembered subtitles are per app and per episode. */
+    fun titleKey(packageName: String?, title: String?, subtitle: String?): String? {
         val parts = listOfNotNull(title, subtitle).map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-        return if (parts.isEmpty()) null else parts.joinToString(" | ")
+        return if (parts.isEmpty()) null else (listOf(packageName ?: "?") + parts).joinToString(" | ")
     }
 
     private val seasonEpisodeText = listOf(
@@ -175,8 +176,8 @@ object SubtitleEngine {
     )
 
     /**
-     * Builds a search from Prime's metadata. We don't yet know exactly what Prime puts in
-     * title/subtitle, so this looks for "S1 E3" / "Season 1, Episode 3" in either field and
+     * Builds a search from the app's metadata. Apps differ in what they put in
+     * title/subtitle (not yet checked for any app), so this looks for "S1 E3" / "Season 1, Episode 3" in either field and
      * uses the remaining text as the show name. The query can be edited on the phone.
      */
     fun buildQuery(title: String?, subtitle: String?, s: Settings): SearchQuery {
@@ -196,12 +197,12 @@ object SubtitleEngine {
 
     fun formatOffset(ms: Long): String = (if (ms >= 0) "+" else "−") + "%.1f s".format(kotlin.math.abs(ms) / 1000.0)
 
-    fun statusJson(primeMs: Long?): JSONObject = JSONObject().apply {
+    fun statusJson(videoMs: Long?): JSONObject = JSONObject().apply {
         put("item", item?.toJson() ?: JSONObject.NULL)
         put("offsetMs", offsetMs)
         put("timeScale", timeScale)
-        put("subtitleTimeMs", primeMs?.let { p -> subtitleTime(p) } ?: JSONObject.NULL)
-        put("currentText", primeMs?.let { p -> displayAt(p, Settings.current)?.first?.let(CueText::toPlain) } ?: JSONObject.NULL)
+        put("subtitleTimeMs", videoMs?.let { p -> subtitleTime(p) } ?: JSONObject.NULL)
+        put("currentText", videoMs?.let { p -> displayAt(p, Settings.current)?.first?.let(CueText::toPlain) } ?: JSONObject.NULL)
         put("nowPlayingKey", nowPlayingKey ?: JSONObject.NULL)
         put("suggestedQuery", nowPlayingQuery?.let { q ->
             JSONObject().put("query", q.query).put("season", q.season ?: JSONObject.NULL).put("episode", q.episode ?: JSONObject.NULL)

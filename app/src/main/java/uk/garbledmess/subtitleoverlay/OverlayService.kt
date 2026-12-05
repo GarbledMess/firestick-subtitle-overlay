@@ -95,9 +95,15 @@ class OverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private var seenSettingsVersion = -1
+
     private fun renderOverlay() {
         val now = SystemClock.elapsedRealtime()
         val s = Settings.current
+        if (seenSettingsVersion != Settings.version) {
+            seenSettingsVersion = Settings.version
+            if (AppState.listenerGranted) watcher.reevaluate()
+        }
         val ps = AppState.playbackState
         val live = AppState.livePositionMs(now)
 

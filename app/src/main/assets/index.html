@@ -92,6 +92,13 @@
     <div id="permHelp" class="err small"></div>
   </div>
 
+  <!-- Which app -->
+  <div class="card">
+    <h2>Video app</h2>
+    <select id="followApp"></select>
+    <div id="sessionList" class="list"></div>
+  </div>
+
   <!-- Timing -->
   <div class="card" id="timingCard">
     <h2>Timing</h2>
@@ -182,6 +189,8 @@
       <option value="download">Search and load the best match automatically</option>
     </select>
     <div class="row"><span>Prefer hearing-impaired (SDH) versions</span><input id="preferHearingImpaired" type="checkbox"></div>
+    <label class="field">Apps that Automatic never follows (package names, comma-separated)</label>
+    <input id="ignoredApps" autocomplete="off">
 
     <label class="field">OpenSubtitles.com API key <span id="osKeyState" class="badge"></span></label>
     <input id="openSubtitlesApiKey" type="password" autocomplete="off" placeholder="Leave blank to keep current">
@@ -206,13 +215,12 @@
     <div class="row"><span>Duration</span><span id="duration" class="mono">–</span></div>
     <div class="row"><span>Metadata keys</span><span id="keys" class="mono small" style="text-align:right">–</span></div>
     <div class="row"><span>Episode key</span><span id="npKey" class="mono small" style="text-align:right">–</span></div>
-    <div class="row"><span>Active sessions</span><span id="sessions" class="mono small" style="text-align:right">–</span></div>
     <div class="row"><span>Device</span><span id="device" class="small">–</span></div>
     <div id="error" class="err small"></div>
     <h2 style="margin-top:12px">Playback state changes</h2>
     <div class="scroll">
       <table>
-        <thead><tr><th>Time</th><th>State</th><th>Position</th><th>Expected</th><th>Jump</th></tr></thead>
+        <thead><tr><th>Time</th><th>App</th><th>State</th><th>Position</th><th>Expected</th><th>Jump</th></tr></thead>
         <tbody id="events"></tbody>
       </table>
     </div>
@@ -258,19 +266,19 @@ async function act(fn, okMsg) {
 function render() {
   requestAnimationFrame(render);
   if (!last) return;
-  const p = last.prime;
+  const p = last.media;
   let live = p.livePositionMs;
   if (live != null && p.stateName === 'playing') live += (performance.now() - fetchedAt) * (p.speed || 1);
   $('pos').textContent = p.present ? fmt(live) : '–:––.–';
 }
 
 function update(s) {
-  if (!s || !s.prime) return;
+  if (!s || !s.media) return;
   last = s; fetchedAt = performance.now();
-  const p = s.prime, md = p.metadata, sub = s.subtitles;
+  const p = s.media, md = p.metadata, sub = s.subtitles;
   $('ver').textContent = 'v' + s.app.versionName;
   const st = $('state');
-  st.textContent = p.present ? p.stateName : 'Prime Video not playing';
+  st.textContent = p.present ? `${p.label} · ${p.stateName}` : 'Nothing playing';
   st.className = 'pill ' + (p.stateName === 'playing' ? 'playing' : p.stateName === 'paused' ? 'paused' : 'other');
   $('title').textContent = md ? [md.title, md.subtitle].filter(Boolean).join(' · ') : '';
 
@@ -295,7 +303,7 @@ function update(s) {
   }
   document.querySelectorAll('[data-delta]').forEach(b => b.disabled = !sub.item);
 
-  // Prefill the search with what Prime is playing (once per episode).
+  // Prefill the search with what's playing (once per episode).
   if (sub.suggestedQuery && searchShownFor !== sub.nowPlayingKey) {
     searchShownFor = sub.nowPlayingKey;
     $('q').value = sub.suggestedQuery.query || '';
@@ -317,15 +325,15 @@ function update(s) {
   $('duration').textContent = md && md.durationMs ? fmt(md.durationMs) : '–';
   $('keys').textContent = md && md.keys.length ? md.keys.map(k => k.replace('android.media.metadata.', '')).join(', ') : '–';
   $('npKey').textContent = sub.nowPlayingKey || '–';
-  $('sessions').textContent = s.activeSessions.length ? s.activeSessions.join(', ') : 'none';
+  renderSessions(s);
   $('device').textContent = `${s.device.manufacturer} ${s.device.model} · Android ${s.device.release} (API ${s.device.sdk})`;
   $('error').textContent = s.service.lastError || '';
   $('events').innerHTML = s.events.map(e => {
     const actual = e.state === 'playing' ? e.positionMs + (e.elapsedMs - e.updateTimeMs) * e.speed : e.positionMs;
     const jump = e.predictedMs == null ? '' : ((actual - e.predictedMs) / 1000).toFixed(1) + ' s';
-    return `<tr><td>${new Date(e.wallClockMs).toLocaleTimeString()}</td><td>${e.state}</td><td class="mono">${fmt(e.positionMs)}</td>` +
+    return `<tr><td>${new Date(e.wallClockMs).toLocaleTimeString()}</td><td>${esc(appName(e.app))}</td><td>${e.state}</td><td class="mono">${fmt(e.positionMs)}</td>` +
            `<td class="mono">${e.predictedMs == null ? '' : fmt(e.predictedMs)}</td><td class="mono">${jump}</td></tr>`;
-  }).join('') || '<tr><td colspan="5">No changes yet.</td></tr>';
+  }).join('') || '<tr><td colspan="6">No changes yet.</td></tr>';
 
   if (library && library.activeId !== (sub.item ? sub.item.id : null)) loadLibrary();
 }
@@ -335,6 +343,29 @@ async function poll() {
   catch (e) { $('state').textContent = 'Stick unreachable'; $('state').className = 'pill other'; }
   setTimeout(poll, 500);
 }
+
+// ------------------------------------------------------------------ app picker
+const appLabels = {};
+const appName = pkg => appLabels[pkg] || pkg;
+function renderSessions(s) {
+  s.sessions.forEach(x => appLabels[x.package] = x.label);
+  const sel = $('followApp');
+  const opts = [['auto', 'Automatic: follow whatever is playing']].concat(
+    s.sessions.map(x => [x.package, 'Only ' + x.label]));
+  if (s.followApp !== 'auto' && !s.sessions.some(x => x.package === s.followApp)) opts.push([s.followApp, 'Only ' + appName(s.followApp) + ' (not running)']);
+  const sig = JSON.stringify(opts) + s.followApp;
+  if (sel.dataset.sig !== sig && document.activeElement !== sel) {
+    sel.innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+    sel.value = s.followApp; sel.dataset.sig = sig;
+  }
+  $('sessionList').innerHTML = s.sessions.length ? s.sessions.map(x => `
+    <div class="item"><div class="grow">
+      <div class="name">${x.package === s.media.package ? '▶ ' : ''}${esc(x.label)}${x.ignored ? '<span class="badge">ignored</span>' : ''}</div>
+      <div class="muted small">${esc(x.stateName)}${x.positionMs != null ? ' · ' + fmt(x.positionMs) : ''}${x.title ? ' · ' + esc(x.title) : ''}</div>
+      <div class="muted small mono">${esc(x.package)}</div>
+    </div></div>`).join('') : '<div class="muted small">No app has an active media session. Start playing something.</div>';
+}
+$('followApp').onchange = () => act(async () => { await api('/api/settings', { followApp: $('followApp').value }); }, 'Saved');
 
 // ------------------------------------------------------------------ timing
 document.querySelectorAll('[data-delta]').forEach(b =>
@@ -351,7 +382,7 @@ async function loadCues() {
   try {
     const j = await api('/api/cues');
     $('cues').innerHTML = j.cues.length ? j.cues.map(c =>
-      `<div class="cue${c.active ? ' now' : ''}" data-i="${c.index}"><span class="t mono">${fmt(c.primeMs)}</span><span>${esc(c.text).replace(/\n/g, '<br>')}</span></div>`
+      `<div class="cue${c.active ? ' now' : ''}" data-i="${c.index}"><span class="t mono">${fmt(c.videoMs)}</span><span>${esc(c.text).replace(/\n/g, '<br>')}</span></div>`
     ).join('') : '<div class="muted small">Load subtitles to see lines here.</div>';
     $('cues').querySelectorAll('.cue').forEach(el => el.onclick = () =>
       act(async () => update(await api('/api/sync', { index: +el.dataset.i })), 'Synced to that line'));
@@ -364,7 +395,7 @@ function renderResults(j) {
   shownResults = j.results.length;
   $('searchErr').textContent = (j.errors || []).join('\n');
   const remaining = j.openSubtitlesRemaining != null ? `<div class="muted small">OpenSubtitles downloads left today: ${j.openSubtitlesRemaining}</div>` : '';
-  const auto = j.trigger === 'auto' && j.results.length ? '<div class="muted small">Found automatically for what Prime is playing:</div>' : '';
+  const auto = j.trigger === 'auto' && j.results.length ? '<div class="muted small">Found automatically for what\'s playing:</div>' : '';
   $('results').innerHTML = remaining + auto + (j.results.length ? j.results.map((r, i) => `
     <div class="item"><div class="grow">
       <div class="name">${esc(r.release || r.title)}</div>
@@ -429,7 +460,7 @@ $('fetchBtn').onclick = () => act(async () => {
 const appearanceIds = ['textSizeSp', 'marginPercent', 'backgroundOpacity', 'textColor', 'outline', 'hideHearingImpaired', 'showClock'];
 function fillSettings(s) {
   if (!s) return;
-  for (const id of appearanceIds.concat(['languages', 'autoLoad', 'autoSearch', 'preferHearingImpaired', 'openSubtitlesUsername'])) {
+  for (const id of appearanceIds.concat(['languages', 'autoLoad', 'autoSearch', 'preferHearingImpaired', 'openSubtitlesUsername', 'ignoredApps'])) {
     const el = $(id);
     if (el.type === 'checkbox') el.checked = !!s[id]; else el.value = s[id];
   }
@@ -458,6 +489,7 @@ $('saveSettings').onclick = () => {
   const body = {
     languages: $('languages').value, autoLoad: $('autoLoad').checked, autoSearch: $('autoSearch').value,
     preferHearingImpaired: $('preferHearingImpaired').checked, openSubtitlesUsername: $('openSubtitlesUsername').value,
+    ignoredApps: $('ignoredApps').value,
   };
   for (const id of ['openSubtitlesApiKey', 'openSubtitlesPassword', 'subdlApiKey']) {
     const v = $(id).value;

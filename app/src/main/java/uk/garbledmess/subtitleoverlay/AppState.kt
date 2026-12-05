@@ -4,8 +4,24 @@ import android.media.session.PlaybackState
 import android.os.SystemClock
 import java.util.ArrayDeque
 
-/** Package name of Prime Video on Fire TV (verified with dumpsys media_session, 5 Dec 2026). */
-const val PRIME_PACKAGE = "com.amazon.firebat"
+/**
+ * Friendly names for common Fire TV apps, used when Android won't tell us an app's label.
+ * Only com.amazon.firebat (Prime Video) has been seen on the test Stick; the rest are the
+ * usual Android TV package names.
+ */
+val KNOWN_APPS = mapOf(
+    "com.amazon.firebat" to "Prime Video",
+    "com.netflix.ninja" to "Netflix",
+    "com.disney.disneyplus" to "Disney+",
+    "com.amazon.firetv.youtube" to "YouTube",
+    "com.google.android.youtube.tv" to "YouTube",
+    "com.plexapp.android" to "Plex",
+    "org.xbmc.kodi" to "Kodi",
+    "org.videolan.vlc" to "VLC",
+    "org.jellyfin.androidtv" to "Jellyfin",
+    "com.spotify.tv.android" to "Spotify",
+    "com.amazon.alexamediaplayer.runtime.ftv" to "Alexa media player",
+)
 
 /** Port the phone control page is served on. */
 const val HTTP_PORT = 8765
@@ -22,11 +38,14 @@ object AppState {
     @Volatile var overlayAttached = false
     @Volatile var lastError: String? = null
 
-    /** Packages of every active MediaSession we can see (for debugging). */
-    @Volatile var activeSessions: List<String> = emptyList()
+    /** Every media session we can see, for the phone page's app picker. */
+    data class SessionInfo(val packageName: String, val label: String, val state: Int?, val positionMs: Long?, val title: String?)
+    @Volatile var sessions: List<SessionInfo> = emptyList()
 
-    /** True while a Prime Video session exists. */
-    @Volatile var primePresent = false
+    /** True while we're following a media session; which app it belongs to. */
+    @Volatile var mediaPresent = false
+    @Volatile var mediaPackage: String? = null
+    @Volatile var mediaLabel: String? = null
     @Volatile var playbackState: PlaybackState? = null
     @Volatile var metadata: MetadataInfo? = null
 
@@ -37,10 +56,11 @@ object AppState {
         val keys: List<String>,
     )
 
-    /** One recorded PlaybackState change, used to check how Prime reports pause/seek/next. */
+    /** One recorded PlaybackState change, used to check how an app reports pause/seek/next. */
     data class PlaybackEvent(
         val wallClockMs: Long,
         val elapsedMs: Long,
+        val packageName: String,
         val state: Int,
         val positionMs: Long,
         val updateTimeMs: Long,
@@ -60,13 +80,13 @@ object AppState {
     fun recentEvents(): List<PlaybackEvent> = synchronized(events) { events.toList() }
 
     /**
-     * Live playback position in ms, or null if Prime isn't present.
+     * Live playback position in ms, or null if no media session is being followed.
      * PlaybackState only updates on state changes, so while playing we extrapolate:
      * position + (elapsedRealtime − lastPositionUpdateTime) × speed.
      */
     fun livePositionMs(now: Long = SystemClock.elapsedRealtime()): Long? {
         val ps = playbackState ?: return null
-        if (!primePresent) return null
+        if (!mediaPresent) return null
         return extrapolate(ps, now)
     }
 

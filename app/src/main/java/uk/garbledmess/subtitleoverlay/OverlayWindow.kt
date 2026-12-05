@@ -19,7 +19,7 @@ import android.widget.TextView
  * Two non-focusable, non-touchable windows drawn over other apps:
  *  - the subtitle window (full width, bottom or top),
  *  - a small info window (top-right) for the debug clock and short status messages.
- * FLAG_NOT_FOCUSABLE + FLAG_NOT_TOUCHABLE mean the remote keeps controlling Prime Video.
+ * FLAG_NOT_FOCUSABLE + FLAG_NOT_TOUCHABLE mean the remote keeps controlling the video app.
  */
 class OverlayWindow(private val context: Context) {
 

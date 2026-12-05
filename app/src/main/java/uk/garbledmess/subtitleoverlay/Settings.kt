@@ -16,8 +16,13 @@ data class Settings(
     val textColor: String = "#ffffff",
     val showClock: Boolean = false,
     val hideHearingImpaired: Boolean = false,
+    // Which app to follow
+    /** "auto" = whichever app is playing, or a package name to follow only that app. */
+    val followApp: String = "auto",
+    /** Comma-separated packages that "auto" never follows (music apps by default). */
+    val ignoredApps: String = DEFAULT_IGNORED,
     // Automation
-    /** Load the subtitle you used last time for the same Prime title. */
+    /** Load the subtitle you used last time for the same episode in the same app. */
     val autoLoad: Boolean = true,
     /** What to do when a title starts with nothing loaded: off | search | download. */
     val autoSearch: String = "search",
@@ -30,6 +35,8 @@ data class Settings(
     val openSubtitlesPassword: String = "",
     val subdlApiKey: String = "",
 ) {
+    val ignoredAppList: Set<String> get() = ignoredApps.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
     val primaryLanguage: String get() = languages.split(',').map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: "en"
 
     fun toJson(includeSecrets: Boolean): JSONObject = JSONObject().apply {
@@ -40,6 +47,8 @@ data class Settings(
         put("outline", outline)
         put("textColor", textColor)
         put("showClock", showClock)
+        put("followApp", followApp)
+        put("ignoredApps", ignoredApps)
         put("hideHearingImpaired", hideHearingImpaired)
         put("autoLoad", autoLoad)
         put("autoSearch", autoSearch)
@@ -67,6 +76,8 @@ data class Settings(
         textColor = if (j.has("textColor")) j.getString("textColor") else textColor,
         showClock = if (j.has("showClock")) j.getBoolean("showClock") else showClock,
         hideHearingImpaired = if (j.has("hideHearingImpaired")) j.getBoolean("hideHearingImpaired") else hideHearingImpaired,
+        followApp = if (j.has("followApp")) j.getString("followApp").trim().ifEmpty { "auto" } else followApp,
+        ignoredApps = if (j.has("ignoredApps")) j.getString("ignoredApps").replace(" ", "") else ignoredApps,
         autoLoad = if (j.has("autoLoad")) j.getBoolean("autoLoad") else autoLoad,
         autoSearch = if (j.has("autoSearch")) j.getString("autoSearch").takeIf { it in setOf("off", "search", "download") } ?: autoSearch else autoSearch,
         languages = if (j.has("languages")) j.getString("languages").lowercase().replace(" ", "") else languages,
@@ -78,6 +89,7 @@ data class Settings(
     )
 
     companion object {
+        const val DEFAULT_IGNORED = "com.spotify.tv.android,com.amazon.alexamediaplayer.runtime.ftv,com.amazon.mp3"
         private const val PREFS = "settings"
         private const val KEY = "json"
 

@@ -11,7 +11,11 @@ import android.os.SystemClock
 import android.util.Log
 
 /**
- * Finds Prime Video's MediaSession and mirrors its PlaybackState / metadata into [AppState].
+ * Watches every app's MediaSession and follows one of them, mirroring its PlaybackState and
+ * metadata into [AppState]. Which one is followed depends on [Settings.followApp]:
+ *  - "auto": whichever app is playing (sticking with the current one while it plays),
+ *    skipping [Settings.ignoredApps] (music apps by default);
+ *  - a package name: only that app.
  * Must be created and used on the main thread.
  */
 class MediaWatcher(private val context: Context, private val handler: Handler) {
@@ -19,20 +23,17 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
     private val tag = "MediaWatcher"
     private val sessionManager = context.getSystemService(MediaSessionManager::class.java)
     private val listenerComponent = ComponentName(context, MediaListenerService::class.java)
-    private var controller: MediaController? = null
     private var registered = false
+
+    /** All sessions we have a callback on, in the order Android lists them. */
+    private val watched = LinkedHashMap<MediaSessionToken, Watched>()
+    private var followed: Watched? = null
+
+    private class Watched(val controller: MediaController, val callback: MediaController.Callback)
+    private data class MediaSessionToken(val token: android.media.session.MediaSession.Token)
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list ->
         onSessionsChanged(list ?: emptyList())
-    }
-
-    private val callback = object : MediaController.Callback() {
-        override fun onPlaybackStateChanged(state: PlaybackState?) = onPlayback(state)
-        override fun onMetadataChanged(metadata: MediaMetadata?) = onMetadata(metadata)
-        override fun onSessionDestroyed() {
-            Log.i(tag, "Prime session destroyed")
-            detach()
-        }
     }
 
     /**
@@ -56,38 +57,100 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
 
     fun stop() {
         if (registered) {
-            try {
-                sessionManager.removeOnActiveSessionsChangedListener(sessionsListener)
-            } catch (_: Exception) {
-            }
+            try { sessionManager.removeOnActiveSessionsChangedListener(sessionsListener) } catch (_: Exception) {}
         }
         registered = false
-        detach()
+        watched.values.forEach { it.controller.unregisterCallback(it.callback) }
+        watched.clear()
+        follow(null)
     }
+
+    /** Re-applies the follow rules, e.g. after the setting changed. */
+    fun reevaluate() = evaluate()
 
     private fun onSessionsChanged(list: List<MediaController>) {
-        AppState.activeSessions = list.map { it.packageName }
-        val prime = list.firstOrNull { it.packageName == PRIME_PACKAGE }
-        if (prime == null) {
-            detach()
-            return
+        val own = context.packageName
+        val keep = list.filter { it.packageName != own }
+        val keepTokens = keep.map { MediaSessionToken(it.sessionToken) }.toSet()
+        // Drop sessions that went away.
+        val it = watched.entries.iterator()
+        while (it.hasNext()) {
+            val e = it.next()
+            if (e.key !in keepTokens) { e.value.controller.unregisterCallback(e.value.callback); it.remove() }
         }
-        if (controller?.sessionToken == prime.sessionToken) return
-        detach()
-        Log.i(tag, "Attaching to Prime session")
-        controller = prime
-        prime.registerCallback(callback, handler)
-        AppState.primePresent = true
-        onMetadata(prime.metadata)
-        onPlayback(prime.playbackState)
+        // Add new ones, keeping Android's order (most relevant first).
+        val ordered = LinkedHashMap<MediaSessionToken, Watched>()
+        for (c in keep) {
+            val key = MediaSessionToken(c.sessionToken)
+            ordered[key] = watched[key] ?: Watched(c, makeCallback(c)).also { w -> c.registerCallback(w.callback, handler) }
+        }
+        watched.clear(); watched.putAll(ordered)
+        evaluate()
     }
 
-    private fun detach() {
-        controller?.unregisterCallback(callback)
-        controller = null
-        AppState.primePresent = false
-        AppState.playbackState = null
-        AppState.metadata = null
+    private fun makeCallback(c: MediaController) = object : MediaController.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            if (followed?.controller === c) onPlayback(state)
+            evaluate()
+        }
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            if (followed?.controller === c) onMetadata(metadata)
+        }
+        override fun onSessionDestroyed() {
+            Log.i(tag, "Session destroyed: ${c.packageName}")
+            watched.entries.removeAll { it.value.controller === c }
+            evaluate()
+        }
+    }
+
+    private fun isPlaying(w: Watched) = w.controller.playbackState?.state == PlaybackState.STATE_PLAYING
+
+    private fun evaluate() {
+        val s = Settings.current
+        val ignored = s.ignoredAppList
+        val candidates = watched.values.filter { w ->
+            if (s.followApp == "auto") w.controller.packageName !in ignored else w.controller.packageName == s.followApp
+        }
+        val current = followed?.takeIf { it in candidates }
+        val next = when {
+            current != null && isPlaying(current) -> current
+            else -> candidates.firstOrNull(::isPlaying) ?: current ?: candidates.firstOrNull()
+        }
+        if (next !== followed) follow(next)
+        publishSessions()
+    }
+
+    private fun follow(w: Watched?) {
+        followed = w
+        if (w == null) {
+            AppState.mediaPresent = false
+            AppState.mediaPackage = null
+            AppState.mediaLabel = null
+            AppState.playbackState = null
+            AppState.metadata = null
+            return
+        }
+        Log.i(tag, "Following ${w.controller.packageName}")
+        AppState.mediaPresent = true
+        AppState.mediaPackage = w.controller.packageName
+        AppState.mediaLabel = AppLabels.label(context, w.controller.packageName)
+        AppState.playbackState = null // so the event log doesn't compare against another app
+        onMetadata(w.controller.metadata)
+        onPlayback(w.controller.playbackState)
+    }
+
+    private fun publishSessions() {
+        val now = SystemClock.elapsedRealtime()
+        AppState.sessions = watched.values.map { w ->
+            val ps = w.controller.playbackState
+            AppState.SessionInfo(
+                packageName = w.controller.packageName,
+                label = AppLabels.label(context, w.controller.packageName),
+                state = ps?.state,
+                positionMs = ps?.let { AppState.extrapolate(it, now) },
+                title = w.controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE),
+            )
+        }
     }
 
     private fun onPlayback(state: PlaybackState?) {
@@ -102,6 +165,7 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
                 AppState.PlaybackEvent(
                     wallClockMs = System.currentTimeMillis(),
                     elapsedMs = now,
+                    packageName = followed?.controller?.packageName ?: "",
                     state = state.state,
                     positionMs = state.position,
                     updateTimeMs = state.lastPositionUpdateTime,
@@ -120,7 +184,7 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
         try {
             readMetadata(md)
         } finally {
-            AppState.metadata?.let { SubtitleEngine.onNowPlaying(it.title, it.subtitle) }
+            AppState.metadata?.let { SubtitleEngine.onNowPlaying(AppState.mediaPackage, it.title, it.subtitle) }
         }
     }
 
@@ -135,5 +199,19 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
             durationMs = duration,
             keys = md.keySet().sorted(),
         )
+    }
+}
+
+/** App display names, cached. Falls back to [KNOWN_APPS], then the package name. */
+object AppLabels {
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun label(context: Context, pkg: String): String = cache.getOrPut(pkg) {
+        try {
+            val pm = context.packageManager
+            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+        } catch (_: Exception) {
+            KNOWN_APPS[pkg] ?: pkg
+        }
     }
 }

@@ -190,7 +190,7 @@ class ApiServer(private val context: Context) {
                 ok(statusJson())
             }
             "POST /api/sync" -> {
-                val pos = live() ?: throw ApiError(409, "Prime Video isn't playing")
+                val pos = live() ?: throw ApiError(409, "Nothing is playing")
                 SubtitleEngine.syncCueToNow(r.json().getInt("index"), pos)
                 ok(statusJson())
             }
@@ -261,8 +261,10 @@ class ApiServer(private val context: Context) {
                 put("enabled", Settings.current.enabled)
                 put("attached", AppState.overlayAttached)
             })
-            put("prime", JSONObject().apply {
-                put("present", AppState.primePresent)
+            put("media", JSONObject().apply {
+                put("present", AppState.mediaPresent)
+                put("package", AppState.mediaPackage ?: JSONObject.NULL)
+                put("label", AppState.mediaLabel ?: JSONObject.NULL)
                 put("stateName", AppState.stateName(ps?.state))
                 put("livePositionMs", live ?: JSONObject.NULL)
                 put("reportedPositionMs", ps?.position ?: JSONObject.NULL)
@@ -277,6 +279,7 @@ class ApiServer(private val context: Context) {
                     }
                 } ?: JSONObject.NULL)
             })
+            put("followApp", Settings.current.followApp)
             put("subtitles", SubtitleEngine.statusJson(live))
             put("search", JSONObject().apply {
                 put("running", SearchState.running)
@@ -286,12 +289,24 @@ class ApiServer(private val context: Context) {
             put("sources", JSONObject().apply {
                 SearchState.providers.forEach { put(it.id, it.isConfigured(Settings.current)) }
             })
-            put("activeSessions", JSONArray(AppState.activeSessions))
+            put("sessions", JSONArray().apply {
+                AppState.sessions.forEach { si ->
+                    put(JSONObject().apply {
+                        put("package", si.packageName)
+                        put("label", si.label)
+                        put("stateName", AppState.stateName(si.state))
+                        put("positionMs", si.positionMs ?: JSONObject.NULL)
+                        put("title", si.title ?: JSONObject.NULL)
+                        put("ignored", si.packageName in Settings.current.ignoredAppList)
+                    })
+                }
+            })
             put("events", JSONArray().apply {
                 AppState.recentEvents().take(15).forEach { e ->
                     put(JSONObject().apply {
                         put("wallClockMs", e.wallClockMs)
                         put("elapsedMs", e.elapsedMs)
+                        put("app", e.packageName)
                         put("state", AppState.stateName(e.state))
                         put("positionMs", e.positionMs)
                         put("updateTimeMs", e.updateTimeMs)

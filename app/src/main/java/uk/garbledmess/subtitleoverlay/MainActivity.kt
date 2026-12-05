@@ -87,7 +87,7 @@ class MainActivity : Activity() {
         sb.append("Overlay permission:     ${mark(overlayOk)}\n")
         sb.append("Media session access:   ${mark(listenerOk)}\n")
         sb.append("Service running:        ${if (AppState.serviceRunning) "yes" else "no"}\n")
-        sb.append("Prime Video session:    ${if (AppState.primePresent) AppState.stateName(AppState.playbackState?.state) else "not seen"}\n")
+        sb.append("Following:              ${if (AppState.mediaPresent) "${AppState.mediaLabel} (${AppState.stateName(AppState.playbackState?.state)})" else "nothing playing"}\n")
         AppState.lastError?.let { sb.append("Last error:             $it\n") }
 
         if (!overlayOk || !listenerOk) {
@@ -96,7 +96,7 @@ class MainActivity : Activity() {
             if (!listenerOk) sb.append("  cmd notification allow_listener ${listener.flattenToString()}\n")
             sb.append("Then press Restart service (or reopen the app).\n")
         } else {
-            sb.append("\nAll set. Open the control page on your phone to load subtitles, then play something in Prime Video.\n")
+            sb.append("\nAll set. Open the control page on your phone to load subtitles, then play something in any video app.\n")
         }
         status.text = sb.toString()
     }

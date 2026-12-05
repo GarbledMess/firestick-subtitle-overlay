@@ -11,7 +11,7 @@ import java.util.UUID
 
 /**
  * Subtitle files stored on the Stick (app-private storage), with per-file offset / time scale
- * and a "Prime title → subtitle" map for auto-loading. All methods are thread-safe.
+ * and an "episode (per app) → subtitle" map for auto-loading. All methods are thread-safe.
  */
 object Library {
 
@@ -53,7 +53,7 @@ object Library {
 
     private lateinit var dir: File
     private val items = LinkedHashMap<String, Item>()
-    /** Normalised Prime title key → item id. */
+    /** Now-playing key (see SubtitleEngine.titleKey) → item id. */
     private val titleMap = HashMap<String, String>()
     private const val MAX_ITEMS = 200
 
