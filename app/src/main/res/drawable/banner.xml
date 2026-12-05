@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 16:9 banner shown in the Fire TV apps row. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path android:fillColor="#1B2A41" android:pathData="M0,0h320v180h-320z" />
+    <path android:fillColor="#324A6D" android:pathData="M40,24h240a8,8 0,0 1,8 8v116a8,8 0,0 1,-8 8h-240a8,8 0,0 1,-8 -8v-116a8,8 0,0 1,8 -8z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M76,104h168a7,7 0,0 1,0 14h-168a7,7 0,0 1,0 -14z" />
+    <path android:fillColor="#FFD166" android:pathData="M100,126h120a7,7 0,0 1,0 14h-120a7,7 0,0 1,0 -14z" />
+</vector>
