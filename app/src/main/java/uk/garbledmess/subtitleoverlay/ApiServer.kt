@@ -22,7 +22,7 @@ import java.util.concurrent.Executors
  * (same trust model as the Stick's own network ADB). One request per connection.
  *
  * All POST endpoints take and return JSON, except /api/upload which takes the raw file
- * as the request body (file name in ?name=). See docs/API.md for the list.
+ * as the request body (file name in ?name=). Routes are listed in route().
  */
 class ApiServer(private val context: Context) {
 

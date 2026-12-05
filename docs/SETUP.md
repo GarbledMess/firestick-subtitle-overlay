@@ -166,23 +166,41 @@ ip -4 addr show wlan0 | grep inet
 
 ---
 
-## 6. What to test for this milestone
+## 6. Online subtitle sources (optional)
 
-Play something in Prime Video, then check the overlay on the TV and the phone page.
+Uploading files and pasting links work with no accounts at all. Searching online needs a
+free key from at least one of these sources. Enter it on the phone page under
+**Settings & online sources**. Keys stay on the Stick.
+
+| Source | What you need | Notes |
+|---|---|---|
+| **OpenSubtitles.com** | An account, then create an API key under "API consumers" in your opensubtitles.com account (I haven't checked the exact menu path). Also enter the username and password on the phone page. | Downloads count against a daily limit. As far as I can tell, free accounts get more than anonymous API-key use (not verified). The page shows how many downloads are left. |
+| **SubDL** | An account on subdl.com, then the API key from your account page. | Downloads are zips (handled). The field names the app reads from SubDL's results come from its API page and community clients, not from a live test. |
+
+**Automatic mode:** in Settings, "When a new episode starts without subtitles" can search and
+wait for you to pick, or load the best match by itself. This uses Prime's now-playing title. It
+is **not known yet what Prime puts in that title** (show name? episode name? S/E numbers?).
+Check *Diagnostics → Episode key* on the phone page after starting an episode, and send it to me
+if the search box is pre-filled badly.
+
+---
+
+## 7. What to test
 
 | Question | How to check |
 |---|---|
-| Is the overlay drawn over DRM video? | You can see `12:34.5 ▶` at the bottom of the TV. |
-| Is the live position right? | Compare it with Prime's own progress bar. |
-| Does pause update immediately? | Pause. A `paused` row should appear on the phone page, with a Jump of about 0 s. |
-| Do seek / skip intro / next episode update? | Do each one. A new row should appear, with a large Jump for a seek or skip. |
-| Is metadata (title, duration) exposed? | Title under the clock and the Duration / Metadata keys rows. |
-| Does the service survive? | Leave it for an hour or overnight and check the page still answers. |
+| Is the overlay drawn over DRM video? | Turn on *Appearance → Show playback clock*, or load subtitles. They should appear over Prime. |
+| Do pause, seek, skip intro and next episode update promptly? | *Diagnostics → Playback state changes* gets a row for each one. "Jump" is about 0 s for a pause and large for a seek. |
+| Is metadata (title, duration) exposed? | Title under the clock, and *Diagnostics → Metadata keys*. |
+| Do uploads and parsing work? | Upload a few formats (.srt, .ass, a .zip). The library row shows the format and line count. |
+| Is the sync right? | Tap a line on the phone when you hear it. Check later in the episode that it's still in sync; if it drifts, try a speed correction. |
+| Does auto-load work? | Load a subtitle, play another episode, then return. It should load again by itself. |
+| Does the service survive? | Leave it overnight and check the page still answers. |
 
 Useful HA commands for debugging:
 
 ```
-logcat -d -s OverlayService MediaWatcher StatusServer OverlayWindow | tail -n 20
+logcat -d -s OverlayService MediaWatcher ApiServer OverlayWindow SubtitleEngine | tail -n 20
 ```
 
 ```
