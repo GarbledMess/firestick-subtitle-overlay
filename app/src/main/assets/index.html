@@ -25,7 +25,15 @@
   details.card[open] > summary { margin-bottom: 10px; }
   .pos { font: 700 40px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; margin: 6px 0 4px; }
   .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0; }
-  .row > span:first-child { color: var(--muted); }
+  .row > span:first-child { color: var(--muted); flex: none; max-width: 50%; }
+  .row > span:last-child { min-width: 0; overflow-wrap: anywhere; text-align: right; }
+  html, body { overflow-x: hidden; }
+  .kvlist { margin: 4px 0 8px; font-size: 12px; }
+  .kvlist div { padding: 3px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  .kvlist b { color: var(--muted); font-weight: normal; display: block; }
+  .diaghead { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+  .diaghead h2 { margin: 0; }
+  button.mini { padding: 4px 10px; font-size: 13px; width: auto; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
   .pill.playing { background: var(--ok); color: #062b1a; }
@@ -214,11 +222,13 @@
     <div class="row"><span>Reported position</span><span id="reported" class="mono">–</span></div>
     <div class="row"><span>Since last update</span><span id="since" class="mono">–</span></div>
     <div class="row"><span>Duration</span><span id="duration" class="mono">–</span></div>
-    <div class="row"><span>Metadata keys</span><span id="keys" class="mono small" style="text-align:right">–</span></div>
-    <div class="row"><span>Episode key</span><span id="npKey" class="mono small" style="text-align:right">–</span></div>
+    <div class="row"><span>Episode key</span><span id="npKey" class="mono small">–</span></div>
     <div class="row"><span>Device</span><span id="device" class="small">–</span></div>
     <div id="error" class="err small"></div>
-    <h2 style="margin-top:12px">Playback state changes</h2>
+    <button id="copyDiag" class="secondary wide" style="margin-top:8px">Copy all diagnostics</button>
+    <div class="diaghead"><h2>What the app sends</h2><button id="copyMeta" class="secondary mini">Copy</button></div>
+    <div id="metaValues" class="kvlist mono">–</div>
+    <div class="diaghead"><h2>Playback state changes</h2><button id="copyEvents" class="secondary mini">Copy</button></div>
     <div class="scroll">
       <table>
         <thead><tr><th>Time</th><th>App</th><th>State</th><th>Position</th><th>Expected</th><th>Jump</th></tr></thead>
@@ -333,7 +343,9 @@ function update(s) {
   $('reported').textContent = p.reportedPositionMs == null ? '–' : fmt(p.reportedPositionMs);
   $('since').textContent = p.msSinceUpdate == null ? '–' : (p.msSinceUpdate / 1000).toFixed(1) + ' s';
   $('duration').textContent = md && md.durationMs ? fmt(md.durationMs) : '–';
-  $('keys').textContent = md && md.keys.length ? md.keys.map(k => k.replace('android.media.metadata.', '')).join(', ') : '–';
+  const mv = md && md.values ? Object.entries(md.values) : [];
+  const mvHtml = mv.length ? mv.map(([k, v]) => `<div><b>${esc(k.replace('android.media.metadata.', '').replace('com.amazon.alexa.externalmediaplayer.metadata.', 'alexa.'))}</b>${esc(v)}</div>`).join('') : '<div class="muted">Nothing playing</div>';
+  if ($('metaValues').dataset.html !== mvHtml) { $('metaValues').innerHTML = mvHtml; $('metaValues').dataset.html = mvHtml; }
   $('npKey').textContent = sub.nowPlayingKey || '–';
   renderSessions(s);
   $('device').textContent = `${s.device.manufacturer} ${s.device.model} · Android ${s.device.release} (API ${s.device.sdk})`;
@@ -347,6 +359,20 @@ function update(s) {
 
   if (library && library.activeId !== (sub.item ? sub.item.id : null)) loadLibrary();
 }
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {
+    // Plain http pages can't always use the clipboard API; fall back to a hidden textarea.
+    const t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
+  }
+  toast('Copied');
+}
+$('copyDiag').onclick = () => last && copyText(JSON.stringify(last, null, 2));
+$('copyMeta').onclick = () => last && copyText(JSON.stringify(last.media.metadata, null, 2));
+$('copyEvents').onclick = () => last && copyText(last.events.map(e =>
+  [new Date(e.wallClockMs).toLocaleTimeString(), appName(e.app), e.state, fmt(e.positionMs), e.predictedMs == null ? '' : fmt(e.predictedMs)].join('\t')).join('\n'));
 
 async function poll() {
   try { update(await api('/api/status')); }

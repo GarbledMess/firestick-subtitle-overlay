@@ -14,6 +14,8 @@ object TitleMatch {
         "advertisement", "ad", "ads", "sponsored", "trailer", "preview", "loading", "live tv", "live",
     )).map { normalise(it) }.toSet()
 
+    private val genericSquashed by lazy { genericNames.map { it.replace(" ", "") }.toSet() }
+
     fun normalise(s: String): String =
         Normalizer.normalize(s, Normalizer.Form.NFD)
             .replace(Regex("\\p{M}+"), "")
@@ -29,7 +31,9 @@ object TitleMatch {
         if (text.isNullOrBlank()) return true
         val n = normalise(text)
         if (n.isEmpty()) return true
-        return n in genericNames || (appLabel != null && n == normalise(appLabel))
+        val squashed = n.replace(" ", "")
+        return n in genericNames || squashed in genericSquashed ||
+            (appLabel != null && (n == normalise(appLabel) || squashed == normalise(appLabel).replace(" ", "")))
     }
 
     /**

@@ -191,13 +191,38 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
     private fun readMetadata(md: MediaMetadata) {
         val duration = md.getLong(MediaMetadata.METADATA_KEY_DURATION).takeIf { it > 0 }
         val desc = md.description
+        val keys = md.keySet().sorted()
+        val values = LinkedHashMap<String, String>()
+        for (k in keys) {
+            val v: String? = try {
+                md.getText(k)?.toString()
+                    ?: md.getBitmap(k)?.let { "(image ${it.width}×${it.height})" }
+                    ?: md.getLong(k).toString()
+            } catch (_: Exception) { null }
+            if (v != null) values[k] = v
+        }
+        // Apps differ in which fields carry the show name. Prime, for example, sends DISPLAY_TITLE
+        // and AUTHOR but no TITLE. Take the first two real (non app-name) values, in this order.
+        val label = AppState.mediaLabel
+        val candidates = listOf(
+            md.getString(MediaMetadata.METADATA_KEY_TITLE),
+            md.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE),
+            desc?.title?.toString(),
+            md.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE),
+            desc?.subtitle?.toString(),
+            md.getString(MediaMetadata.METADATA_KEY_ALBUM),
+            md.getString(MediaMetadata.METADATA_KEY_ARTIST),
+            md.getString(MediaMetadata.METADATA_KEY_AUTHOR),
+            md.getString(MediaMetadata.METADATA_KEY_DISPLAY_DESCRIPTION),
+        ).mapNotNull { it?.trim()?.takeIf { v -> v.isNotEmpty() } }
+            .distinct()
+            .filterNot { TitleMatch.isGeneric(it, label) }
         AppState.metadata = AppState.MetadataInfo(
-            title = md.getString(MediaMetadata.METADATA_KEY_TITLE) ?: desc?.title?.toString(),
-            subtitle = md.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
-                ?: md.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                ?: desc?.subtitle?.toString(),
+            title = candidates.getOrNull(0),
+            subtitle = candidates.getOrNull(1),
             durationMs = duration,
-            keys = md.keySet().sorted(),
+            keys = keys,
+            values = values,
         )
     }
 }

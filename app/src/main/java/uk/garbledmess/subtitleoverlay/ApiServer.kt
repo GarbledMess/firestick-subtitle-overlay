@@ -287,6 +287,7 @@ class ApiServer(private val context: Context) {
                         put("subtitle", it.subtitle ?: JSONObject.NULL)
                         put("durationMs", it.durationMs ?: JSONObject.NULL)
                         put("keys", JSONArray(it.keys))
+                        put("values", JSONObject(it.values as Map<*, *>))
                     }
                 } ?: JSONObject.NULL)
             })
