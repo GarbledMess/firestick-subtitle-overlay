@@ -89,7 +89,7 @@
     <div id="title" class="title"></div>
     <div id="preview" class="preview empty">No subtitles loaded</div>
     <div style="margin-top:10px"><button id="toggle" class="wide">…</button></div>
-    <div id="permHelp" class="err small"></div>
+    <div id="permHelp" class="small" style="color:var(--text)"></div>
   </div>
 
   <!-- Which app -->
@@ -292,16 +292,14 @@ function update(s) {
   btn.className = 'wide' + (s.overlay.enabled ? '' : ' secondary');
 
   if (!s.permissions.overlay || !s.permissions.mediaSessions) {
-    const html = `<div style="margin-top:10px;color:var(--text)">One-time setup: run this with Home Assistant's <code>androidtv.adb_command</code>
-      (Developer tools → Actions). Fire OS doesn't let apps grant these permissions themselves.</div>
-      <div class="inline" style="margin-top:8px"><input id="grantCmd" readonly value="${esc(s.permissions.grantCommand)}"><button id="copyGrant" class="secondary">Copy</button></div>`;
+    const html = `<div style="margin-top:10px;color:var(--text)">One-time setup. Fire OS doesn't let apps grant these permissions themselves, so they need one ADB command from another device. First turn on <b>Settings → My Fire TV → Developer options → ADB debugging</b> on the TV.</div><div style="margin-top:8px">From a computer with Android platform-tools:</div><div class="inline" style="margin-top:4px"><input id="cmdPc" readonly value="${esc(s.permissions.computerCommand)}"><button data-copy="cmdPc" class="secondary">Copy</button></div><div style="margin-top:8px">From a phone ADB app, or Home Assistant's <code>androidtv.adb_command</code>:</div><div class="inline" style="margin-top:4px"><input id="cmdShell" readonly value="${esc(s.permissions.grantCommand)}"><button data-copy="cmdShell" class="secondary">Copy</button></div><div style="margin-top:6px">Accept the "Allow USB debugging" prompt if the TV shows one. <a href="https://github.com/GarbledMess/firestick-subtitle-overlay/blob/main/docs/SETUP.md#4-grant-the-two-permissions-one-time" target="_blank">Step-by-step guide</a></div>`;
     if ($('permHelp').dataset.html !== html) {
       $('permHelp').innerHTML = html; $('permHelp').dataset.html = html;
-      $('copyGrant').onclick = async () => {
-        const v = $('grantCmd').value;
-        try { await navigator.clipboard.writeText(v); toast('Copied'); }
-        catch (e) { $('grantCmd').select(); document.execCommand('copy'); toast('Copied'); }
-      };
+      $('permHelp').querySelectorAll('button[data-copy]').forEach(b => b.onclick = async () => {
+        const el = $(b.dataset.copy);
+        try { await navigator.clipboard.writeText(el.value); toast('Copied'); }
+        catch (e) { el.select(); document.execCommand('copy'); toast('Copied'); }
+      });
     }
   } else { $('permHelp').innerHTML = ''; $('permHelp').dataset.html = ''; }
 

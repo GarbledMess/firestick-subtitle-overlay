@@ -109,25 +109,47 @@ The app appears under "Your Apps & Channels" as **Subtitle Overlay**.
 ## 4. Grant the two permissions (one-time)
 
 The app needs two special permissions: drawing over other apps, and reading video apps'
-playback position. Fire OS has no settings screen for either. Since Fire OS 8.1.0.3 / 7.6.6.9,
-Amazon also blocks apps from using ADB on their own device, so the app can't grant them
-itself ([AFTVnews](https://aftvnews.com/amazon-blocks-long-running-fire-tv-capability-breaking-popular-apps-with-no-warning-and-giving-developers-the-runaround)).
-They have to come from outside, which Home Assistant can do.
+playback position. Fire OS has no settings screen for either (the per-app Permissions page
+doesn't list them on current Sticks). Since Fire OS 8.1.0.3 / 7.6.6.9, Amazon also blocks apps
+from using ADB on their own device, so the app can't grant them itself
+([AFTVnews](https://aftvnews.com/amazon-blocks-long-running-fire-tv-capability-breaking-popular-apps-with-no-warning-and-giving-developers-the-runaround)).
+They need **one ADB command from another device on the same network**. Any of the options
+below works. The app's TV screen and the phone page show the exact commands for your Stick,
+with Copy buttons on the phone.
 
-Run this single line once in HA → Developer tools → Actions → `androidtv.adb_command`,
-entity `media_player.bedroom_fire_tv`. Put only the command in the Command box:
+First, on the TV: **Settings → My Fire TV → Developer options → ADB debugging → On**.
+The first time another device connects, the TV asks "Allow USB debugging?". Tick *Always allow*
+and press OK.
+
+### Option A: a computer (Windows, Mac or Linux)
+
+1. Install Google's [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)
+   (a zip; unzip it and open a terminal in that folder. On Mac, `brew install android-platform-tools`
+   also works).
+2. Run, using the Stick's IP from the app's screen (on Windows use `.\adb` in PowerShell, or `adb` in Command Prompt):
+
+```
+adb connect <stick-ip>:5555
+adb shell "appops set uk.garbledmess.subtitleoverlay SYSTEM_ALERT_WINDOW allow; cmd notification allow_listener uk.garbledmess.subtitleoverlay/uk.garbledmess.subtitleoverlay.MediaListenerService; am start -n uk.garbledmess.subtitleoverlay/.MainActivity"
+```
+
+### Option B: an Android phone
+
+Install an ADB client app from the Play Store, connect it to `<stick-ip>` port 5555, open its
+shell and paste:
 
 ```
 appops set uk.garbledmess.subtitleoverlay SYSTEM_ALERT_WINDOW allow; cmd notification allow_listener uk.garbledmess.subtitleoverlay/uk.garbledmess.subtitleoverlay.MediaListenerService; am start -n uk.garbledmess.subtitleoverlay/.MainActivity
 ```
 
-The app's TV screen and the phone page also show this line, with a Copy button on the phone.
-The grants **survive app updates**. You only need it again after an uninstall, or when
-switching to a new signing key.
+Apps that do this include *Remote ADB Shell* and *Bugjaeger* (not tested with this app yet).
+iPhones have fewer options; using a computer is simplest there.
 
-### Optional: a one-tap HA script
+### Option C: Home Assistant
 
-Add this to `scripts.yaml` (or create it in the UI in YAML mode) to get a button for it:
+If HA's Android TV integration is set up for the Stick, run the same line through
+Developer tools → Actions → `androidtv.adb_command` (put only the line in the Command box). For a
+one-tap button, add this to `scripts.yaml` (change the entity):
 
 ```yaml
 subtitle_overlay_setup:
@@ -144,12 +166,16 @@ subtitle_overlay_setup:
           am start -n uk.garbledmess.subtitleoverlay/.MainActivity
 ```
 
-To check the grants, run `appops get uk.garbledmess.subtitleoverlay SYSTEM_ALERT_WINDOW`
-(should say `allow`) and `settings get secure enabled_notification_listeners` (should include
-the app).
+### Afterwards
 
-On older Fire OS without `cmd notification`, append the component to the existing value
-instead: `settings put secure enabled_notification_listeners <old value>:uk.garbledmess.subtitleoverlay/uk.garbledmess.subtitleoverlay.MediaListenerService`.
+The app reopens and should show both permissions as granted. The grants **survive app updates**.
+You only need this again after an uninstall, or when switching to a new signing key. You can
+turn ADB debugging off again afterwards.
+
+To check by hand: `appops get uk.garbledmess.subtitleoverlay SYSTEM_ALERT_WINDOW` should say
+`allow`, and `settings get secure enabled_notification_listeners` should include the app.
+On older Fire OS without `cmd notification`, append the component to the existing value instead:
+`settings put secure enabled_notification_listeners <old value>:uk.garbledmess.subtitleoverlay/uk.garbledmess.subtitleoverlay.MediaListenerService`.
 
 ---
 

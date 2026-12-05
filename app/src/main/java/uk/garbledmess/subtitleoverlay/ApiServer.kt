@@ -257,6 +257,7 @@ class ApiServer(private val context: Context) {
                 put("overlay", AppState.overlayGranted)
                 put("mediaSessions", AppState.listenerGranted)
                 put("grantCommand", SelfGrant.oneLineCommand(context))
+                put("computerCommand", SelfGrant.computerCommand(context))
             })
             put("overlay", JSONObject().apply {
                 put("enabled", Settings.current.enabled)

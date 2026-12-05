@@ -22,10 +22,10 @@ local network. Local-first: no cloud, no accounts.
 ## Install
 
 1. Install the APK below with the **Downloader** app on the Fire TV.
-2. Run the one-line setup command (shown on the app's TV screen and in
-   [docs/SETUP.md](docs/SETUP.md#4-grant-the-two-permissions-one-time)) once through Home
-   Assistant's `androidtv.adb_command`. Fire OS doesn't allow apps to grant these permissions
-   themselves.
+2. Grant its two permissions once with a single ADB command from a computer, an Android phone
+   ADB app, or Home Assistant. Fire OS doesn't let apps grant these themselves. The app's screen
+   shows the exact command, and [docs/SETUP.md](docs/SETUP.md#4-grant-the-two-permissions-one-time)
+   walks through each option.
 3. Open the address it shows on your phone.
 
 Details, the signing key setup and manual fallbacks are in **[docs/SETUP.md](docs/SETUP.md)**.

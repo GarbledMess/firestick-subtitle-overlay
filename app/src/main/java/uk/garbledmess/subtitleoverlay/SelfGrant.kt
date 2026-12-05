@@ -9,8 +9,8 @@ import android.provider.Settings as AndroidSettings
  *
  * Fire OS has no settings screen for either permission, and since Fire OS 8.1.0.3 / 7.6.6.9
  * Amazon blocks apps from opening ADB connections to their own device, so the app can't
- * grant them itself. They have to come from outside, e.g. Home Assistant's
- * androidtv.adb_command. They survive app updates; only an uninstall clears them.
+ * grant them itself. They have to come from outside, over ADB from another device (a computer,
+ * a phone ADB app, or Home Assistant). They survive app updates; only an uninstall clears them.
  */
 object SelfGrant {
     fun overlayGranted(context: Context) = AndroidSettings.canDrawOverlays(context)
@@ -30,5 +30,11 @@ object SelfGrant {
         return "appops set $pkg SYSTEM_ALERT_WINDOW allow; " +
             "cmd notification allow_listener $component; " +
             "am start -n $pkg/.MainActivity"
+    }
+
+    /** The same grant, as commands for a computer with Android platform-tools installed. */
+    fun computerCommand(context: Context): String {
+        val ip = NetUtils.lanAddress() ?: "<stick-ip>"
+        return "adb connect $ip:5555 && adb shell \"${oneLineCommand(context)}\""
     }
 }
