@@ -28,6 +28,8 @@ class OverlayService : Service() {
         private const val CHANNEL_ID = "overlay_service"
         private const val NOTIFICATION_ID = 1
         private const val TICK_MS = 100L
+        /** Redraw rate while karaoke, fades, moves or animations are on screen (~30 fps). */
+        private const val FAST_TICK_MS = 33L
         private const val RETRY_MS = 5_000L
         /** How long the "running" banner shows after start, so you can see the overlay works. */
         private const val STARTUP_BANNER_MS = 8_000L
@@ -52,8 +54,8 @@ class OverlayService : Service() {
 
     private val ticker = object : Runnable {
         override fun run() {
-            renderOverlay()
-            handler.postDelayed(this, TICK_MS)
+            val animated = renderOverlay()
+            handler.postDelayed(this, if (animated) FAST_TICK_MS else TICK_MS)
         }
     }
 
@@ -97,7 +99,8 @@ class OverlayService : Service() {
 
     private var seenSettingsVersion = -1
 
-    private fun renderOverlay() {
+    /** Returns true when an animated cue is showing. */
+    private fun renderOverlay(): Boolean {
         val now = SystemClock.elapsedRealtime()
         val s = Settings.current
         if (seenSettingsVersion != Settings.version) {
@@ -109,7 +112,7 @@ class OverlayService : Service() {
 
         // Subtitles.
         val display = if (s.enabled && live != null) SubtitleEngine.displayAt(live, s) else null
-        overlay.showSubtitle(display?.first, display?.second ?: false, s)
+        val animated = overlay.showSubtitles(display, s)
 
         // Small info box: flash messages, then the startup banner, then the optional clock.
         val info: String? = when {
@@ -129,6 +132,7 @@ class OverlayService : Service() {
             else -> null
         }
         overlay.showInfo(info)
+        return animated
     }
 
     private fun goForeground() {

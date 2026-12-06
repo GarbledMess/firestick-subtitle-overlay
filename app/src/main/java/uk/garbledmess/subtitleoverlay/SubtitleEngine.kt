@@ -7,6 +7,10 @@ import org.json.JSONObject
 import uk.garbledmess.subtitleoverlay.subtitle.Cue
 import uk.garbledmess.subtitleoverlay.subtitle.CueText
 import uk.garbledmess.subtitleoverlay.subtitle.CueTrack
+import uk.garbledmess.subtitleoverlay.subtitle.RichFilter
+import uk.garbledmess.subtitleoverlay.subtitle.Richness
+import uk.garbledmess.subtitleoverlay.subtitle.SourceTags
+import uk.garbledmess.subtitleoverlay.subtitle.SubtitleParser
 import uk.garbledmess.subtitleoverlay.subtitle.TextDecoding
 import java.util.concurrent.Executors
 
@@ -48,15 +52,34 @@ object SubtitleEngine {
 
     fun subtitleTime(videoMs: Long): Long = ((videoMs - offsetMs) * timeScale).toLong()
 
-    /** HTML to display at video position [videoMs], and whether it should go at the top. */
-    fun displayAt(videoMs: Long, settings: Settings): Pair<String, Boolean>? {
+    /** What to draw: the active cues (hearing-impaired notes removed if asked) at subtitle time [subtitleMs]. */
+    class Display(val cues: List<Cue>, val subtitleMs: Long) {
+        val plainText: String get() = cues.joinToString("\n") { it.plainText }.trim()
+    }
+
+    private var lastActive: List<Cue>? = null
+    private var lastHi = false
+    private var lastFiltered: List<Cue> = emptyList()
+
+    /** Cues to display at video position [videoMs], or null when nothing is showing. */
+    fun displayAt(videoMs: Long, settings: Settings): Display? {
         val t = track ?: return null
-        val cues = t.activeAt(subtitleTime(videoMs))
-        if (cues.isEmpty()) return null
-        var html = cues.joinToString("<br>") { it.html }
-        if (settings.hideHearingImpaired) html = CueText.removeHearingImpaired(html)
-        if (html.isBlank()) return null
-        return html to cues.any { it.top }
+        val st = subtitleTime(videoMs)
+        val active = t.activeAt(st)
+        if (active.isEmpty()) return null
+        val filtered = synchronized(this) {
+            if (active != lastActive || settings.hideHearingImpaired != lastHi) {
+                lastActive = active; lastHi = settings.hideHearingImpaired
+                lastFiltered = if (!settings.hideHearingImpaired) active else active.mapNotNull { c ->
+                    val html = CueText.removeHearingImpaired(c.html)
+                    val rich = c.rich?.let { RichFilter.removeHearingImpaired(it) }
+                    if (html.isBlank() && rich?.hasVisual != true) null else c.copy(html = html, rich = rich)
+                }
+            }
+            lastFiltered
+        }
+        if (filtered.isEmpty()) return null
+        return Display(filtered, st)
     }
 
     fun load(id: String, rememberForTitle: Boolean = true) {
@@ -130,13 +153,13 @@ object SubtitleEngine {
             ?: mediaId?.let { "${packageName ?: "?"} | id:$it" }
         if (key == nowPlayingKey) return
         nowPlayingKey = key
-        nowPlayingQuery = if (title != null || subtitle != null) buildQuery(title, subtitle, Settings.current, label) else null
+        nowPlayingQuery = if (title != null || subtitle != null) buildQuery(title, subtitle, Settings.current, label, packageName) else null
         if (key == null) return
         worker.execute {
             if (nowPlayingQuery == null && TitleLookup.isAmazonId(mediaId)) {
                 TitleLookup.lookup(mediaId!!)?.let { f ->
                     if (nowPlayingKey == key) {
-                        val q = buildQuery(f.title, null, Settings.current, label)
+                        val q = buildQuery(f.title, null, Settings.current, label, packageName)
                         nowPlayingQuery = q.copy(season = f.season ?: q.season, episode = f.episode ?: q.episode)
                     }
                 }
@@ -166,8 +189,8 @@ object SubtitleEngine {
             // A show with no known episode number: don't guess which episode to download.
             val sureEnough = q.season == null || q.episode != null
             if (s.autoSearch == "download" && sureEnough && results.isNotEmpty()) {
-                downloadResult(results.first(), q)
-                flash("Auto-loaded: ${item?.name}")
+                if (autoDownload(results, q, key)) flash("Auto-loaded: ${item?.name}")
+                else flash("Couldn't download any of ${results.size} subtitles · try on your phone", 5000)
             } else if (results.isNotEmpty()) {
                 flash("${results.size} subtitles found · pick one on your phone", 5000)
             }
@@ -176,6 +199,63 @@ object SubtitleEngine {
             AppState.lastError = "Auto subtitles: ${e.message}"
         }
     }
+
+    private class Candidate(val result: SearchResult, val name: String, val bytes: ByteArray, val score: Richness.Score)
+
+    /** Downloads [r] and scores how much styling its best-matching file actually uses. Null if it fails. */
+    private fun fetchCandidate(r: SearchResult, q: SearchQuery): Candidate? = try {
+        val (name, bytes) = SearchState.provider(r.source).download(r, Settings.current)
+        val entries = TextDecoding.extract(name, bytes)
+        val entry = TextDecoding.pickBest(entries, r.season ?: q.season, r.episode ?: q.episode) ?: entries.first()
+        val text = TextDecoding.decode(entry.bytes, null, SearchState.normaliseLang(r.language)).text
+        val cues = SubtitleParser.parse(text).cues
+        if (cues.size < 5) null else Candidate(r, name, bytes, Richness.score(cues))
+    } catch (e: Exception) {
+        Log.w(TAG, "Candidate ${r.release} failed", e)
+        null
+    }
+
+    /**
+     * Automatic pick: among the results that are equally good matches (same title, made by a
+     * person, same language, right episode), download a few and keep the one that uses the
+     * most styling: colours, positions, split lines. SubDL downloads are free so up to four are
+     * compared; OpenSubtitles counts against a daily allowance, so at most two. If every
+     * download in that group fails, the next results are tried one at a time.
+     */
+    private fun autoDownload(results: List<SearchResult>, q: SearchQuery, key: String): Boolean {
+        val first = results.first()
+        val tier = results.filter { SearchState.sameTier(q, first, it) }
+        val picks = tier.filter { it.source == SubdlProvider.id }.take(4) + tier.filter { it.source == OpenSubtitlesProvider.id }.take(2)
+        val ordered = tier.filter { it in picks }.take(5)
+        val got = ArrayList<Candidate>()
+        for (r in ordered) {
+            if (nowPlayingKey != key) return false
+            fetchCandidate(r, q)?.let { got.add(it) }
+        }
+        var chosen = got.getOrNull(Richness.pickBest(got.map { it.score }))
+        if (chosen == null) {
+            for (r in results.filterNot { it in ordered }.take(4)) {
+                if (nowPlayingKey != key) return false
+                chosen = fetchCandidate(r, q) ?: continue
+                break
+            }
+        }
+        val c = chosen ?: return false
+        if (nowPlayingKey != key) return false
+        val provider = SearchState.provider(c.result.source)
+        val items = Library.add(
+            c.name, c.bytes, source = provider.label, language = SearchState.normaliseLang(c.result.language),
+            season = c.result.season ?: q.season, episode = c.result.episode ?: q.episode,
+        )
+        lastAutoPick = "${c.result.release} · ${c.score.features.joinToString(", ").ifEmpty { "plain text" }}" +
+            if (got.size > 1) " (best of ${got.size})" else ""
+        load(items.first().id)
+        return true
+    }
+
+    /** Why the last automatic download was chosen, for the phone page's diagnostics. */
+    @Volatile var lastAutoPick: String? = null
+        private set
 
     /** Downloads a search result into the library and loads it. Blocking. */
     fun downloadResult(r: SearchResult, q: SearchQuery? = SearchState.lastQuery): Library.Item {
@@ -205,7 +285,7 @@ object SubtitleEngine {
      * title/subtitle (not yet checked for any app), so this looks for "S1 E3" / "Season 1, Episode 3" in either field and
      * uses the remaining text as the show name. The query can be edited on the phone.
      */
-    fun buildQuery(title: String?, subtitle: String?, s: Settings, appLabel: String? = null): SearchQuery {
+    fun buildQuery(title: String?, subtitle: String?, s: Settings, appLabel: String? = null, packageName: String? = null): SearchQuery {
         var season: Int? = null
         var episode: Int? = null
         // Some apps put their own name ("Prime Video") in the title; never search for that.
@@ -218,7 +298,7 @@ object SubtitleEngine {
         var name = fields.firstOrNull() ?: ""
         for (r in seasonEpisodeText) name = name.replace(r, "")
         name = name.replace(Regex("""\s*[-:–|·]\s*$"""), "").replace(Regex("""\s{2,}"""), " ").trim()
-        return SearchQuery(name, season, episode, s.languages.split(',').map { it.trim() }.filter { it.isNotEmpty() })
+        return SearchQuery(name, season, episode, s.languages.split(',').map { it.trim() }.filter { it.isNotEmpty() }, SourceTags.forPackage(packageName))
     }
 
     fun formatOffset(ms: Long): String = (if (ms >= 0) "+" else "−") + "%.1f s".format(kotlin.math.abs(ms) / 1000.0)
@@ -228,8 +308,9 @@ object SubtitleEngine {
         put("offsetMs", offsetMs)
         put("timeScale", timeScale)
         put("subtitleTimeMs", videoMs?.let { p -> subtitleTime(p) } ?: JSONObject.NULL)
-        put("currentText", videoMs?.let { p -> displayAt(p, Settings.current)?.first?.let(CueText::toPlain) } ?: JSONObject.NULL)
+        put("currentText", videoMs?.let { p -> displayAt(p, Settings.current)?.plainText } ?: JSONObject.NULL)
         put("nowPlayingKey", nowPlayingKey ?: JSONObject.NULL)
+        put("lastAutoPick", lastAutoPick ?: JSONObject.NULL)
         put("titleLookup", TitleLookup.lastResult ?: JSONObject.NULL)
         put("suggestedQuery", nowPlayingQuery?.let { q ->
             JSONObject().put("query", q.query).put("season", q.season ?: JSONObject.NULL).put("episode", q.episode ?: JSONObject.NULL)

@@ -18,8 +18,8 @@ android {
 
         // Bump BOTH on every change that gets merged. The release workflow publishes
         // a GitHub Release named v<versionName> whenever that tag doesn't exist yet.
-        versionCode = 9
-        versionName = "0.5.3"
+        versionCode = 10
+        versionName = "0.6.0"
     }
 
     signingConfigs {
@@ -61,8 +61,14 @@ android {
         // Sideloaded TV app: Play Store targeting rules don't apply.
         disable += setOf("ExpiredTargetSdkVersion", "OldTargetApi")
     }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // Renders the TV overlay into images in unit tests (RenderPreviewTest).
+    testImplementation("org.robolectric:robolectric:4.18.1")
 }

@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - uses: gradle/actions/setup-gradle@v5
 
@@ -42,6 +42,14 @@ jobs:
         with:
           name: subtitle-overlay-debug
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Subtitle render previews
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: render-previews
+          path: app/build/render-previews/*.png
+          if-no-files-found: ignore
 
   release:
     needs: build
@@ -72,7 +80,7 @@ jobs:
         if: steps.version.outputs.exists == 'false'
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - uses: gradle/actions/setup-gradle@v5
         if: steps.version.outputs.exists == 'false'

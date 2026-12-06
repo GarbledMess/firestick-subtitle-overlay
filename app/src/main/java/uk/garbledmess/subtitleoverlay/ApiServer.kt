@@ -217,6 +217,7 @@ class ApiServer(private val context: Context) {
                     season = j.optInt("season", 0).takeIf { it > 0 },
                     episode = j.optInt("episode", 0).takeIf { it > 0 },
                     languages = langs,
+                    sourceTags = uk.garbledmess.subtitleoverlay.subtitle.SourceTags.forPackage(AppState.mediaPackage),
                 )
                 if (q.query.isEmpty()) throw ApiError(400, "Enter a title to search for")
                 SearchState.search(q, s, "manual")
