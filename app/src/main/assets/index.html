@@ -114,11 +114,17 @@
   <div class="card" id="timingCard">
     <h2>Timing</h2>
     <div class="row"><span>Offset <span class="small">(+ = later)</span></span><span id="offset" class="mono" style="font-size:20px">–</span></div>
-    <div class="btns">
+    <div class="small muted">Subtitles too late? Make them earlier.</div>
+    <div class="btns" style="grid-template-columns: repeat(3, 1fr)">
       <button class="secondary" data-delta="-5000">−5 s</button>
-      <button class="secondary" data-delta="-500">−0.5</button>
-      <button class="secondary" data-delta="500">+0.5</button>
+      <button class="secondary" data-delta="-1000">−1 s</button>
+      <button class="secondary" data-delta="-100">−0.1</button>
+    </div>
+    <div class="small muted">Subtitles too early? Make them later.</div>
+    <div class="btns" style="grid-template-columns: repeat(3, 1fr)">
       <button class="secondary" data-delta="5000">+5 s</button>
+      <button class="secondary" data-delta="1000">+1 s</button>
+      <button class="secondary" data-delta="100">+0.1</button>
     </div>
     <div class="inline">
       <input id="offsetInput" type="number" step="0.1" inputmode="decimal" placeholder="Offset in seconds">
@@ -442,7 +448,7 @@ $('followApp').onchange = () => act(async () => { await api('/api/settings', { f
 
 // ------------------------------------------------------------------ timing
 document.querySelectorAll('[data-delta]').forEach(b =>
-  b.onclick = () => act(async () => update(await api('/api/offset', { deltaMs: +b.dataset.delta }))));
+  b.onclick = () => act(async () => { const r = await api('/api/offset', { deltaMs: +b.dataset.delta }); update(r); toast('Offset ' + fmtOffset(r.subtitles.offsetMs)); loadCues(); }));
 $('offsetSet').onclick = () => {
   const v = parseFloat($('offsetInput').value);
   if (isNaN(v)) return toast('Enter seconds, e.g. 1.5 or -2', true);
