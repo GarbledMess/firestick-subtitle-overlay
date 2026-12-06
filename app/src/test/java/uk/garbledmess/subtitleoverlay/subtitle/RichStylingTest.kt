@@ -286,6 +286,12 @@ class RichStylingTest {
         assertTrue(SourceTags.matches("Show.S01E01.1080p.AMZN.WEB-DL.DDP5.1", SourceTags.forPackage("com.amazon.firebat")))
         assertFalse(SourceTags.matches("Show.S01E01.1080p.NF.WEB-DL", SourceTags.forPackage("com.amazon.firebat")))
         assertFalse(SourceTags.matches("Camzna", listOf("AMZN")))
+        val prime = SourceTags.forPackage("com.amazon.firebat")
+        assertEquals(0, SourceTags.releaseKind("Wellington.Paranormal.S01E03.1080p.AMZN.WEB-DL", prime))
+        assertEquals(1, SourceTags.releaseKind("Wellington.Paranormal.S01E03.720p.WEBRip.x264", prime))
+        assertEquals(1, SourceTags.releaseKind("Wellington.Paranormal.S01E03.1080p.NF.WEB-DL", prime))
+        assertEquals(2, SourceTags.releaseKind("Wellington.Paranormal.S01E03.720p.HDTV.DD5.1.x264-TOPKEK", prime))
+        assertEquals(2, SourceTags.releaseKind("Webster.S01E01.DVDRip", prime))
         assertTrue(SourceTags.looksMachine("Machine translated from English"))
         assertFalse(SourceTags.looksMachine("Show.S01E01.WEB"))
     }

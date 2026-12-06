@@ -114,18 +114,24 @@
   <div class="card" id="timingCard">
     <h2>Timing</h2>
     <div class="row"><span>Offset <span class="small">(+ = later)</span></span><span id="offset" class="mono" style="font-size:20px">–</span></div>
-    <div class="btns">
+    <div class="small muted">Subtitles too late? Make them earlier.</div>
+    <div class="btns" style="grid-template-columns: repeat(3, 1fr)">
       <button class="secondary" data-delta="-5000">−5 s</button>
-      <button class="secondary" data-delta="-500">−0.5</button>
-      <button class="secondary" data-delta="500">+0.5</button>
+      <button class="secondary" data-delta="-1000">−1 s</button>
+      <button class="secondary" data-delta="-100">−0.1</button>
+    </div>
+    <div class="small muted">Subtitles too early? Make them later.</div>
+    <div class="btns" style="grid-template-columns: repeat(3, 1fr)">
       <button class="secondary" data-delta="5000">+5 s</button>
+      <button class="secondary" data-delta="1000">+1 s</button>
+      <button class="secondary" data-delta="100">+0.1</button>
     </div>
     <div class="inline">
       <input id="offsetInput" type="number" step="0.1" inputmode="decimal" placeholder="Offset in seconds">
       <button id="offsetSet" class="secondary">Set</button>
       <button id="offsetReset" class="secondary">0</button>
     </div>
-    <label class="field">Tap a line the moment you hear it to sync</label>
+    <label class="field">Tap a line the moment you hear it to sync. If they slowly slide out of sync again, tap another line at least 5 minutes later and the speed correction is worked out for you.</label>
     <div id="cues" class="list"><div class="muted small">Load subtitles to see lines here.</div></div>
     <label class="field">Speed correction (if subtitles drift further out of sync over time)</label>
     <select id="timeScale">
@@ -327,8 +333,17 @@ function update(s) {
 
   $('offset').textContent = sub.item ? fmtOffset(sub.offsetMs) : '–';
   if (document.activeElement !== $('timeScale')) {
-    const opt = [...$('timeScale').options].find(o => Math.abs(parseFloat(o.value) - (sub.timeScale ?? 1)) < 1e-6);
-    $('timeScale').value = opt ? opt.value : '1';
+    const ts = sub.timeScale ?? 1;
+    const sel = $('timeScale');
+    let opt = [...sel.options].find(o => o.id !== 'customScale' && Math.abs(parseFloat(o.value) - ts) < 1e-6);
+    let custom = $('customScale');
+    if (!opt) {
+      // Worked out from two taps: show it as its own choice.
+      if (!custom) { custom = document.createElement('option'); custom.id = 'customScale'; sel.appendChild(custom); }
+      custom.value = String(ts); custom.textContent = `From your taps (×${ts.toFixed(5)})`;
+      opt = custom;
+    } else if (custom) custom.remove();
+    sel.value = opt.value;
   }
   document.querySelectorAll('[data-delta]').forEach(b => b.disabled = !sub.item);
 
@@ -442,7 +457,7 @@ $('followApp').onchange = () => act(async () => { await api('/api/settings', { f
 
 // ------------------------------------------------------------------ timing
 document.querySelectorAll('[data-delta]').forEach(b =>
-  b.onclick = () => act(async () => update(await api('/api/offset', { deltaMs: +b.dataset.delta }))));
+  b.onclick = () => act(async () => { const r = await api('/api/offset', { deltaMs: +b.dataset.delta }); update(r); toast('Offset ' + fmtOffset(r.subtitles.offsetMs)); loadCues(); }));
 $('offsetSet').onclick = () => {
   const v = parseFloat($('offsetInput').value);
   if (isNaN(v)) return toast('Enter seconds, e.g. 1.5 or -2', true);

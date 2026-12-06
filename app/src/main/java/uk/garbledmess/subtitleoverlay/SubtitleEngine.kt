@@ -85,6 +85,7 @@ object SubtitleEngine {
     fun load(id: String, rememberForTitle: Boolean = true) {
         val newTrack = Library.loadTrack(id)
         val newItem = Library.get(id) ?: return
+        if (newItem.id != item?.id) syncAnchor = null
         track = newTrack
         item = newItem
         if (rememberForTitle) nowPlayingKey?.let { Library.mapTitle(it, id) }
@@ -92,6 +93,7 @@ object SubtitleEngine {
     }
 
     fun unload() {
+        syncAnchor = null
         track = null
         item = null
         flash("Subtitles off")
@@ -103,16 +105,45 @@ object SubtitleEngine {
         flash("Offset ${formatOffset(ms)}")
     }
 
-    fun setTimeScale(scale: Double) {
+    /**
+     * Sets speed correction by hand. If the subtitles have been synced (offset not 0), keep the line
+     * that should be showing at [videoMs] where it is, so picking a correction mid-episode doesn't
+     * throw away that sync; otherwise the correction counts from the start of the video.
+     */
+    fun setTimeScale(scale: Double, videoMs: Long? = null) {
         val id = item?.id ?: return
-        item = Library.update(id) { it.copy(timeScale = scale) }
+        val keepAt = videoMs?.takeIf { offsetMs != 0L }
+        val offset = keepAt?.let { SyncMath.offsetFor(it, subtitleTime(it), scale) } ?: offsetMs
+        item = Library.update(id) { it.copy(timeScale = scale, offsetMs = offset) }
         flash("Speed correction ×%.4f".format(scale))
     }
 
-    /** Makes cue [index] start right now (tap a line on the phone when you hear it). */
-    fun syncCueToNow(index: Int, videoMs: Long) {
+    /**
+     * The first tap-to-sync point for the loaded subtitles: video position and the line's subtitle
+     * time. It records where a line really is, so it stays valid when the offset or speed is
+     * changed by hand; it is forgotten only when other subtitles are loaded.
+     */
+    @Volatile private var syncAnchor: Pair<Long, Long>? = null
+
+    /**
+     * Makes cue [index] start right now (tap a line on the phone when you hear it). Two taps at
+     * least [SyncMath.MIN_SPAN_MS] apart also set the speed correction, which fixes subtitles that
+     * slowly slide out of sync (a file made for a different frame rate).
+     */
+    @Synchronized fun syncCueToNow(index: Int, videoMs: Long) {
         val cue = track?.cues?.getOrNull(index) ?: return
-        setOffset(videoMs - (cue.startMs / timeScale).toLong())
+        val id = item?.id ?: return
+        val anchor = syncAnchor
+        val scale = anchor?.let { SyncMath.scaleFrom(it.first, it.second, videoMs, cue.startMs) }
+        if (anchor == null) syncAnchor = videoMs to cue.startMs
+        if (scale == null) {
+            setOffset(SyncMath.offsetFor(videoMs, cue.startMs, timeScale))
+            return
+        }
+        val offset = SyncMath.offsetFor(videoMs, cue.startMs, scale)
+        val changed = kotlin.math.abs(scale - timeScale) > 1e-9
+        item = Library.update(id) { it.copy(offsetMs = offset, timeScale = scale) }
+        flash("Offset ${formatOffset(offset)}" + if (changed) " · speed ×%.4f".format(scale) else "")
     }
 
     /** Cues around the current position, for the phone page's tap-to-sync list. */
