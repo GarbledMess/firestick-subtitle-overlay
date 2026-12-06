@@ -82,12 +82,12 @@ object TextDecoding {
      * Archives nested one level deep are also unpacked.
      */
     fun extract(name: String, bytes: ByteArray, maxBytes: Int = 80_000_000, depth: Int = 0): List<Entry> {
+        if (depth > 3) return emptyList()
         if (isGzip(bytes)) {
             val inner = GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBounded(maxBytes) }
             return extract(name.removeSuffix(".gz").removeSuffix(".GZ"), inner, maxBytes, depth + 1)
         }
         if (!isZip(bytes)) return listOf(Entry(name, bytes))
-        if (depth > 2) return emptyList()
         return pairVobSub(unzip(bytes, maxBytes, depth))
     }
 
@@ -108,19 +108,33 @@ object TextDecoding {
         return out
     }
 
+    /** Limits for one archive, so a zip bomb can't run the Stick out of memory. */
+    const val MAX_ARCHIVE_ENTRIES = 300
+
     private fun unzip(bytes: ByteArray, maxBytes: Int, depth: Int): List<Entry> {
         val out = ArrayList<Entry>()
+        var total = 0L
+        var count = 0
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             while (true) {
                 val e = zip.nextEntry ?: break
+                if (++count > MAX_ARCHIVE_ENTRIES) throw IllegalArgumentException("Archive has too many files")
                 if (e.isDirectory) continue
                 val entryName = e.name.substringAfterLast('/')
                 if (entryName.startsWith(".") || e.name.contains("__MACOSX")) continue
                 val ext = entryName.substringAfterLast('.', "").lowercase()
                 if (ext in SUBTITLE_EXTENSIONS || ext == "zip" || ext == "gz") {
-                    val data = zip.readBounded(maxBytes)
-                    if (ext == "zip" || ext == "gz") out.addAll(extract(entryName, data, maxBytes, depth + 1))
-                    else out.add(Entry(entryName, data))
+                    // [maxBytes] is the budget for everything unpacked from this archive, nested ones included.
+                    val data = zip.readBounded((maxBytes - total).toInt())
+                    if (ext == "zip" || ext == "gz") {
+                        val inner = extract(entryName, data, (maxBytes - total).toInt(), depth + 1)
+                        total += inner.sumOf { it.bytes.size.toLong() }
+                        out.addAll(inner)
+                    } else {
+                        total += data.size
+                        out.add(Entry(entryName, data))
+                    }
+                    if (total > maxBytes) throw IllegalArgumentException("Archive too large")
                 }
             }
         }

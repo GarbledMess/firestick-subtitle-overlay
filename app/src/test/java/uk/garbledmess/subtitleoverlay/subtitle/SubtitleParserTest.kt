@@ -224,4 +224,23 @@ class SubtitleParserTest {
         assertEquals("x.srt", g.single().name)
         assertEquals("hi", String(g.single().bytes))
     }
+
+    @Test fun archiveLimitsStopZipBombs() {
+        fun zip(entries: List<Pair<String, ByteArray>>): ByteArray {
+            val bos = ByteArrayOutputStream()
+            ZipOutputStream(bos).use { z -> entries.forEach { (n, b) -> z.putNextEntry(ZipEntry(n)); z.write(b); z.closeEntry() } }
+            return bos.toByteArray()
+        }
+        // Many files whose total unpacked size is over the budget.
+        val big = ByteArray(400_000) { 'a'.code.toByte() }
+        val bomb = zip((1..5).map { "e$it.srt" to big })
+        val tooBig = runCatching { TextDecoding.extract("bomb.zip", bomb, maxBytes = 1_000_000) }
+        assertTrue(tooBig.isFailure)
+        // Too many entries.
+        val many = zip((1..TextDecoding.MAX_ARCHIVE_ENTRIES + 1).map { "e$it.srt" to "x".toByteArray() })
+        assertTrue(runCatching { TextDecoding.extract("many.zip", many) }.isFailure)
+        // Within limits still works, nested one level.
+        val nested = zip(listOf("inner.zip" to zip(listOf("a.srt" to "hi".toByteArray()))))
+        assertEquals("a.srt", TextDecoding.extract("n.zip", nested).single().name)
+    }
 }

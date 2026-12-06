@@ -21,6 +21,9 @@ import java.util.concurrent.Executors
 object Updater {
     private const val TAG = "Updater"
     private const val LATEST = "https://api.github.com/repos/GarbledMess/firestick-subtitle-overlay/releases/latest"
+    /** Only APKs attached to this repo's releases are downloaded. Android also refuses an update
+     *  that isn't signed with the installed app's key, so a swapped file can't be installed. */
+    private const val RELEASE_DOWNLOADS = "https://github.com/GarbledMess/firestick-subtitle-overlay/releases/download/"
     private const val ACTION_STATUS = "uk.garbledmess.subtitleoverlay.INSTALL_STATUS"
 
     private val worker = Executors.newSingleThreadExecutor()
@@ -61,6 +64,7 @@ object Updater {
             val assets = j.optJSONArray("assets")
             apkUrl = (0 until (assets?.length() ?: 0)).map { assets!!.getJSONObject(it) }
                 .firstOrNull { it.optString("name").endsWith(".apk") }?.optString("browser_download_url")
+                ?.takeIf { it.startsWith(RELEASE_DOWNLOADS) }
             checkedAt = System.currentTimeMillis()
             state = if (available) "idle" else "up-to-date"
         } catch (e: Exception) {

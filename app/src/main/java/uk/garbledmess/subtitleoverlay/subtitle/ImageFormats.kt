@@ -12,6 +12,9 @@ object ImageFormats {
 
     fun isPgs(b: ByteArray) = b.size > 13 && b[0] == 'P'.code.toByte() && b[1] == 'G'.code.toByte()
 
+    /** Largest picture side accepted from a PGS or VobSub file, in pixels. */
+    const val MAX_PICTURE = 4096
+
     private class PgsObject(val id: Int, var width: Int = 0, var height: Int = 0, val data: java.io.ByteArrayOutputStream = java.io.ByteArrayOutputStream())
     private class Placed(val objectId: Int, val x: Int, val y: Int, val crop: IntArray?)
 
@@ -45,9 +48,9 @@ object ImageFormats {
             when {
                 f == 0 -> { x = 0; y++ }
                 (f and 0xC0) == 0x00 -> emit(f and 0x3F, 0)
-                (f and 0xC0) == 0x40 -> { emit(((f and 0x3F) shl 8) or (data[i++].toInt() and 0xFF), 0) }
-                (f and 0xC0) == 0x80 -> { emit(f and 0x3F, data[i++].toInt() and 0xFF) }
-                else -> { val n = ((f and 0x3F) shl 8) or (data[i++].toInt() and 0xFF); emit(n, data[i++].toInt() and 0xFF) }
+                (f and 0xC0) == 0x40 -> { if (i >= data.size) break; emit(((f and 0x3F) shl 8) or (data[i++].toInt() and 0xFF), 0) }
+                (f and 0xC0) == 0x80 -> { if (i >= data.size) break; emit(f and 0x3F, data[i++].toInt() and 0xFF) }
+                else -> { if (i + 1 >= data.size) break; val n = ((f and 0x3F) shl 8) or (data[i++].toInt() and 0xFF); emit(n, data[i++].toInt() and 0xFF) }
             }
         }
         return out
@@ -67,7 +70,8 @@ object ImageFormats {
             val start = shownAt ?: return
             if (t > start) for (pl in shown) {
                 val obj = objects[pl.objectId] ?: continue
-                if (obj.width <= 0 || obj.height <= 0) continue
+                // Real PGS pictures are at most 4K wide; anything bigger is a broken or hostile file.
+                if (obj.width <= 0 || obj.height <= 0 || obj.width > MAX_PICTURE || obj.height > MAX_PICTURE) continue
                 val data = obj.data.toByteArray()
                 val pal = (palettes[shownPalette] ?: IntArray(256)).copyOf()
                 val w = obj.width; val h = obj.height
@@ -264,7 +268,7 @@ object ImageFormats {
             ctrl = next
         }
         val pw = x2 - x1 + 1; val ph = y2 - y1 + 1
-        if (pw <= 0 || ph <= 0 || pw > 4096 || ph > 4096) return null
+        if (pw <= 0 || ph <= 0 || pw > MAX_PICTURE || ph > MAX_PICTURE) return null
         val start = startMs + (on ?: 0)
         val end = off?.let { startMs + it }?.takeIf { it > start } ?: nextStart?.coerceAtMost(start + 10_000) ?: (start + 5000)
         val argb = IntArray(4) { i -> ((alphas[i] * 17) shl 24) or (palette[colors[i]] and 0xFFFFFF) }

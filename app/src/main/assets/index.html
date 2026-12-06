@@ -277,7 +277,7 @@ function toast(msg, isErr) {
 
 async function api(path, body, raw) {
   const init = body === undefined ? {} : { method: 'POST', body: raw ? body : JSON.stringify(body),
-    headers: raw ? {} : { 'Content-Type': 'application/json' } };
+    headers: raw ? { 'X-Subtitle-Overlay': '1' } : { 'Content-Type': 'application/json', 'X-Subtitle-Overlay': '1' } };
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), body === undefined ? 6000 : 120000);
   let r;
   try { r = await fetch(path, { cache: 'no-store', signal: ctl.signal, ...init }); } finally { clearTimeout(timer); }
