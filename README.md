@@ -5,7 +5,7 @@ A sideloaded Android app for the Amazon Fire TV Stick that draws external subtit
 checking), synced to that app's playback position. You control it from your phone through a small web page the app serves on the
 local network. Local-first: no cloud, no accounts.
 
-## Features (v0.7.1)
+## Features (v0.8.0)
 
 - **Subtitles over any video app** with a MediaSession, synced to its playback position. It follows whichever app is playing (music apps are ignored by default) and stays with it through pauses, or only the app you pick on the phone page.
 - **All common formats, and many uncommon ones:** SRT, WebVTT, ASS/SSA, MicroDVD, SubViewer and MPSub `.sub`, YouTube SBV, SAMI `.smi`, TTML/DFXP/IMSC, MPL2, Scenarist SCC (CEA-608 closed captions: pop-on, roll-up, paint-on, colours, positions), EBU STL (binary broadcast subtitles), Spruce STL, YouTube timed text (srv1/srv2/srv3, json3), LRC lyrics (including word timing), RealText, QuickTime text and TMPlayer, plus picture subtitles: Blu-ray PGS `.sup` and DVD VobSub (`.idx` + `.sub`, uploaded together in a zip). Also `.zip`/`.gz` archives, including season packs, where the right episode is picked automatically.
@@ -13,8 +13,8 @@ local network. Local-first: no cloud, no accounts.
 - **Encoding detection:** UTF-8, UTF-16 (with or without BOM), and a Windows code-page fallback chosen from the subtitle language. You can override it per file.
 - **Phone control page** at `http://<stick-ip>:8765`:
   - upload a file, paste a link, or search online
-  - offset buttons (±0.5 s, ±5 s, exact value)
-  - **tap a line when you hear it** to sync
+  - offset buttons (earlier or later by 0.1, 1 or 5 s, or an exact value)
+  - **tap a line when you hear it** to sync; tap another one 5+ minutes later and it works out the speed correction too
   - speed correction for 25/24/23.976 fps mismatches
   - text size, position, outline or background box, colour, and a hearing-impaired filter
 - **Remembers** the offset per file and the subtitle used for each episode in each app, and loads it again automatically.

@@ -198,7 +198,7 @@ class ApiServer(private val context: Context) {
                 if (SubtitleEngine.item == null) throw ApiError(409, "Load a subtitle first")
                 val scale = r.json().getDouble("scale")
                 if (scale < 0.8 || scale > 1.25) throw ApiError(400, "Scale out of range")
-                SubtitleEngine.setTimeScale(scale)
+                SubtitleEngine.setTimeScale(scale, live())
                 ok(statusJson())
             }
             "POST /api/sync" -> {

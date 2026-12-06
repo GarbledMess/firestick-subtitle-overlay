@@ -67,4 +67,28 @@ class PlaybackTest {
         assertEquals(90_000L, PositionMath.extrapolate(true, 85_000, 1_000, 1f, 1_000, 60_000, durationMs = 90_000))
         assertEquals(120_000L, PositionMath.extrapolate(true, 61_000, 1_000, 1f, 1_000, 60_000, durationMs = -1))
     }
+
+    @Test fun twoTapsFarApartGiveTheFrameRateCorrection() {
+        // Subtitles made for 24 fps on a 23.976 video: a line at 50:00 of video is at 49:57.0 in the file.
+        val v1 = 2 * 60_000L; val s1 = Math.round(v1 * 0.999000999)
+        val v2 = 50 * 60_000L; val s2 = Math.round(v2 * 0.999000999) + 150 // tapped a little late
+        assertEquals(0.999000999, SyncMath.scaleFrom(v1, s1, v2, s2)!!, 1e-12)
+    }
+
+    @Test fun anUnusualDriftIsKeptAsMeasured() {
+        val scale = SyncMath.scaleFrom(0, 0, 40 * 60_000L, 40 * 60_000L - 6_000)!!
+        assertEquals(0.9975, scale, 1e-9)
+    }
+
+    @Test fun tapsCloseTogetherOrNonsenseGiveNoCorrection() {
+        assertEquals(null, SyncMath.scaleFrom(0, 0, 4 * 60_000L, 4 * 60_000L - 3_000))
+        assertEquals(null, SyncMath.scaleFrom(0, 0, 20 * 60_000L, 5 * 60_000L))
+    }
+
+    @Test fun offsetPutsTheLineAtTheVideoPosition() {
+        val scale = 0.999000999
+        val offset = SyncMath.offsetFor(3_000_000, 2_997_000, scale)
+        // subtitle time = (video − offset) × scale
+        assertEquals(2_997_000.0, (3_000_000 - offset) * scale, 1.0)
+    }
 }

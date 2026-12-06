@@ -81,3 +81,39 @@ object PositionMath {
 
     private const val CLOCK_SLACK_MS = 1_000L
 }
+
+/**
+ * Works out speed correction from two tap-to-sync points. Subtitle time = (video − offset) × scale,
+ * so two points (video, subtitle) far enough apart give the scale, and the latest one the offset.
+ */
+object SyncMath {
+    /** Frame-rate conversions that cause slow drift in practice. */
+    val KNOWN_SCALES = listOf(
+        1.0,
+        0.999000999, // made for 24 fps, video is 23.976
+        1.001, // made for 23.976, video is 24
+        0.959040959, // made for 25 fps (PAL), video is 23.976
+        1.042708333, // made for 23.976, video is 25
+        0.96, // made for 25, video is 24
+        1.041666667, // made for 24, video is 25
+    )
+
+    /** Taps closer together than this can't tell a 0.1 % drift from tapping a little early or late. */
+    const val MIN_SPAN_MS = 5 * 60_000L
+
+    /** Snap to a known conversion when the measurement is this close to it (relative). */
+    private const val SNAP = 0.0005
+
+    /** The scale implied by two points, or null if they are too close together or it is implausible. */
+    fun scaleFrom(video1: Long, sub1: Long, video2: Long, sub2: Long): Double? {
+        val dv = video2 - video1
+        if (kotlin.math.abs(dv) < MIN_SPAN_MS) return null
+        val raw = (sub2 - sub1).toDouble() / dv
+        if (raw.isNaN() || raw < 0.9 || raw > 1.1) return null
+        val near = KNOWN_SCALES.minBy { kotlin.math.abs(it - raw) }
+        return if (kotlin.math.abs(near - raw) / near < SNAP) near else raw
+    }
+
+    /** Offset that puts subtitle time [subtitleMs] at video position [videoMs]. */
+    fun offsetFor(videoMs: Long, subtitleMs: Long, scale: Double): Long = videoMs - Math.round(subtitleMs / scale)
+}
