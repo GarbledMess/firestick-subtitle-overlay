@@ -13,6 +13,9 @@ class SubtitleParserTest {
 
     private fun parse(s: String) = SubtitleParser.parse(s)
 
+    /** Compares the plain parts only; styling has its own tests. */
+    private fun Cue.basic() = Cue(startMs, endMs, html, top)
+
     @Test fun srtBasic() {
         val p = parse(
             """
@@ -32,7 +35,7 @@ class SubtitleParserTest {
         )
         assertEquals(SubtitleFormat.SRT, p.format)
         assertEquals(3, p.cues.size)
-        assertEquals(Cue(1000, 2500, "Hello <i>there</i><br>second line"), p.cues[0])
+        assertEquals(Cue(1000, 2500, "Hello <i>there</i><br>second line"), p.cues[0].basic())
         assertTrue(p.cues[1].top)
         assertEquals("Top line &amp; more", p.cues[1].html)
         assertEquals(65250, p.cues[2].startMs)
@@ -70,7 +73,7 @@ class SubtitleParserTest {
         )
         assertEquals(SubtitleFormat.VTT, p.format)
         assertEquals(2, p.cues.size)
-        assertEquals(Cue(1000, 2000, "Hi there you", top = true), p.cues[0])
+        assertEquals(Cue(1000, 2000, "<font color=\"#ff0000\">Hi there you</font>", top = true), p.cues[0].basic())
         assertFalse(p.cues[1].top)
     }
 
@@ -96,16 +99,18 @@ class SubtitleParserTest {
             """.trimIndent()
         )
         assertEquals(SubtitleFormat.ASS, p.format)
-        assertEquals(3, p.cues.size)
-        assertEquals(Cue(1500, 3000, "Hello, world<br>Next <i>line</i>"), p.cues[0])
-        assertEquals(Cue(4000, 5000, "<i>A sign</i>", top = true), p.cues[1])
-        assertTrue(p.cues[2].top)
+        // The duplicate layer-1 line is dropped; the drawing is kept (drawn as a shape).
+        assertEquals(4, p.cues.size)
+        assertEquals(Cue(1500, 3000, "Hello, world<br>Next <i>line</i>"), p.cues[0].basic())
+        assertEquals(Cue(4000, 5000, "<i>A sign</i>", top = true), p.cues[1].basic())
+        assertEquals(1, p.cues[2].rich!!.drawings.size)
+        assertTrue(p.cues[3].top)
     }
 
     @Test fun microDvdWithDeclaredFps() {
         val p = parse("{1}{1}25.000\n{25}{50}Hello|{y:i}World\n{75}{}/Last\n")
         assertEquals(SubtitleFormat.MICRODVD, p.format)
-        assertEquals(Cue(1000, 2000, "Hello<br><i>World</i>"), p.cues[0])
+        assertEquals(Cue(1000, 2000, "Hello<br><i>World</i>"), p.cues[0].basic())
         assertEquals(3000, p.cues[1].startMs)
         assertEquals("<i>Last</i>", p.cues[1].html)
     }
@@ -113,18 +118,18 @@ class SubtitleParserTest {
     @Test fun mpl2() {
         val p = parse("[10][25]Hi|/there\n[30][40]Bye\n")
         assertEquals(SubtitleFormat.MPL2, p.format)
-        assertEquals(Cue(1000, 2500, "Hi<br><i>there</i>"), p.cues[0])
+        assertEquals(Cue(1000, 2500, "Hi<br><i>there</i>"), p.cues[0].basic())
     }
 
     @Test fun sbv() {
         val p = parse("0:00:01.000,0:00:02.000\nHello\n\n0:00:03.500,0:00:04.000\nWorld\n")
         assertEquals(SubtitleFormat.SUBVIEWER, p.format)
-        assertEquals(Cue(3500, 4000, "World"), p.cues[1])
+        assertEquals(Cue(3500, 4000, "World"), p.cues[1].basic())
     }
 
     @Test fun subViewer2() {
         val p = parse("[INFORMATION]\n[TITLE]x\n[END INFORMATION]\n00:00:01.50,00:00:03.00\nOne[br]Two\n")
-        assertEquals(Cue(1500, 3000, "One<br>Two"), p.cues[0])
+        assertEquals(Cue(1500, 3000, "One<br>Two"), p.cues[0].basic())
     }
 
     @Test fun sami() {
@@ -140,7 +145,7 @@ class SubtitleParserTest {
         )
         assertEquals(SubtitleFormat.SAMI, p.format)
         assertEquals(2, p.cues.size)
-        assertEquals(Cue(1000, 2500, "Hello<br>there"), p.cues[0])
+        assertEquals(Cue(1000, 2500, "Hello<br>there"), p.cues[0].basic())
         assertEquals("<i>Bye</i>", p.cues[1].html)
     }
 
@@ -163,9 +168,9 @@ class SubtitleParserTest {
             """.trimIndent()
         )
         assertEquals(SubtitleFormat.TTML, p.format)
-        assertEquals(Cue(1000, 2500, "Hello<br>world"), p.cues[0])
-        assertEquals(Cue(3000, 4000, "<i>Up</i> here", top = true), p.cues[1])
-        assertEquals(Cue(5000, 6500, "Dur"), p.cues[2])
+        assertEquals(Cue(1000, 2500, "Hello<br>world"), p.cues[0].basic())
+        assertEquals(Cue(3000, 4000, "<i>Up</i> here", top = true), p.cues[1].basic())
+        assertEquals(Cue(5000, 6500, "Dur"), p.cues[2].basic())
     }
 
     @Test fun trackLookupWithOverlap() {

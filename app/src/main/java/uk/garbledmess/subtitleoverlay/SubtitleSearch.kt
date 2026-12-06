@@ -2,6 +2,7 @@ package uk.garbledmess.subtitleoverlay
 
 import org.json.JSONArray
 import org.json.JSONObject
+import uk.garbledmess.subtitleoverlay.subtitle.SourceTags
 
 /** One search hit from an online subtitle source. */
 data class SearchResult(
@@ -17,11 +18,19 @@ data class SearchResult(
     val episode: Int?,
     val hearingImpaired: Boolean,
     val downloads: Int,
+    /** Machine or AI translated: used only when nothing else fits. */
+    val machine: Boolean = false,
+    /** OpenSubtitles "trusted" uploader. */
+    val trusted: Boolean = false,
+    /** User rating 0..10 and how many votes it has. */
+    val rating: Double = 0.0,
+    val votes: Int = 0,
 ) {
     fun toJson() = JSONObject().apply {
         put("source", source); put("title", title); put("release", release); put("language", language)
         put("season", season ?: JSONObject.NULL); put("episode", episode ?: JSONObject.NULL)
         put("hearingImpaired", hearingImpaired); put("downloads", downloads)
+        put("machine", machine); put("trusted", trusted)
     }
 }
 
@@ -30,6 +39,8 @@ data class SearchQuery(
     val season: Int?,
     val episode: Int?,
     val languages: List<String>,
+    /** Release tags of the app that's playing (AMZN for Prime...), preferred because they sync. */
+    val sourceTags: List<String> = emptyList(),
 )
 
 interface SubtitleProvider {
@@ -116,6 +127,10 @@ object OpenSubtitlesProvider : SubtitleProvider {
             "season_number" to q.season,
             "episode_number" to q.episode,
             "languages" to q.languages.joinToString(",").lowercase(),
+            // Ask for machine/AI translations too; they're ranked last, so they're only used
+            // when nothing made by a person exists.
+            "ai_translated" to "include",
+            "machine_translated" to "include",
         )
         when {
             feature?.type == "tvshow" -> params["parent_imdb_id"] = feature.imdbId
@@ -144,6 +159,11 @@ object OpenSubtitlesProvider : SubtitleProvider {
                 episode = fd?.optInt("episode_number")?.takeIf { it > 0 },
                 hearingImpaired = a.optBoolean("hearing_impaired"),
                 downloads = a.optInt("download_count"),
+                machine = a.optBoolean("ai_translated") || a.optBoolean("machine_translated") ||
+                    SourceTags.looksMachine(a.optString("release") + " " + a.optString("comments")),
+                trusted = a.optBoolean("from_trusted"),
+                rating = a.optDouble("ratings", 0.0).takeUnless { it.isNaN() } ?: 0.0,
+                votes = a.optInt("votes"),
             ))
         }
         return out
@@ -206,6 +226,7 @@ object SubdlProvider : SubtitleProvider {
                 episode = o.optInt("episode", 0).takeIf { it > 0 },
                 hearingImpaired = o.optBoolean("hi", false),
                 downloads = o.optInt("downloads", 0),
+                machine = SourceTags.looksMachine(o.optString("release_name") + " " + o.optString("comment")),
             ))
         }
         return out
@@ -232,7 +253,11 @@ object SearchState {
     @Volatile var trigger: String = ""
         private set
 
-    /** Blocking search. Results are ranked: language preference, HI preference, then downloads. */
+    /**
+     * Blocking search. Results are ranked: right title, made by a person (machine translations
+     * last), preferred language, right episode, same streaming source, HI preference, trusted
+     * uploader, rating, then downloads.
+     */
     fun search(q: SearchQuery, s: Settings, why: String): List<SearchResult> {
         val configured = providers.filter { it.isConfigured(s) }
         if (configured.isEmpty()) {
@@ -250,7 +275,6 @@ object SearchState {
         } finally {
             running = false
         }
-        val langs = q.languages.map { it.lowercase() }
         // Drop hits for other titles ("Paranormal Activity" for "Wellington Paranormal"). If
         // nothing matches, a manual search still shows everything; automatic downloads never do.
         val matching = all.filter { TitleMatch.matches(q.query, it.showTitle) || TitleMatch.matches(q.query, it.title) }
@@ -258,16 +282,34 @@ object SearchState {
         if (matching.isEmpty() && all.isNotEmpty()) errs.add("None of the results are titled \"${q.query}\". Showing them anyway.".takeIf { why != "auto" } ?: "No results for \"${q.query}\" (others ignored).")
         val ranked = pool.sortedWith(
             compareBy<SearchResult>(
-                { TitleMatch.rank(q.query, it.showTitle) },
-                { langs.indexOf(normaliseLang(it.language)).let { i -> if (i < 0) 99 else i } },
-                { if (q.episode != null && it.episode != null && it.episode != q.episode) 1 else 0 },
+                *tierKeys(q),
+                { if (SourceTags.matches(it.release, q.sourceTags)) 0 else 1 },
                 { if (it.hearingImpaired == s.preferHearingImpaired) 0 else 1 },
+                { if (it.trusted) 0 else 1 },
+                // Only trust a rating with a few votes behind it.
+                { if (it.votes >= 3) -it.rating else 0.0 },
                 { -it.downloads },
             )
         )
         results = ranked; errors = errs
         return ranked
     }
+
+    /**
+     * The ranking keys that make one result clearly better than another. Results that tie on
+     * all of these are equally good matches, so auto-download compares their actual styling.
+     */
+    fun tierKeys(q: SearchQuery): Array<(SearchResult) -> Comparable<*>?> {
+        val langs = q.languages.map { it.lowercase() }
+        return arrayOf(
+            { TitleMatch.rank(q.query, it.showTitle) },
+            { if (it.machine) 1 else 0 },
+            { langs.indexOf(normaliseLang(it.language)).let { i -> if (i < 0) 99 else i } },
+            { if (q.episode != null && it.episode != null && it.episode != q.episode) 1 else 0 },
+        )
+    }
+
+    fun sameTier(q: SearchQuery, a: SearchResult, b: SearchResult) = tierKeys(q).all { k -> k(a) == k(b) }
 
     fun provider(id: String) = providers.first { it.id == id }
 

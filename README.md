@@ -5,10 +5,11 @@ A sideloaded Android app for the Amazon Fire TV Stick that draws external subtit
 checking), synced to that app's playback position. You control it from your phone through a small web page the app serves on the
 local network. Local-first: no cloud, no accounts.
 
-## Features (v0.5.3)
+## Features (v0.6.0)
 
 - **Subtitles over any video app** with a MediaSession, synced to its playback position. It follows whichever app is playing (music apps are ignored by default), or only the app you pick on the phone page.
 - **All common formats:** SRT, WebVTT, ASS/SSA, MicroDVD and SubViewer `.sub`, YouTube SBV, SAMI `.smi`, TTML/DFXP, MPL2. Also `.zip`/`.gz` archives, including season packs, where the right episode is picked automatically.
+- **Shows subtitles the way the file styles them:** colours per speaker, positions anywhere on screen, two people talking at once shown as separate lines, fonts, sizes, outlines, shadows, boxes and backgrounds, bold/italic/underline/strike, fades, moves, rotation, clipping, karaoke and `\t` animations (ASS/SSA), WebVTT `STYLE`/`REGION`/voices/classes/ruby/timed words, TTML/IMSC styles and regions (including image subtitles), SAMI CSS classes, MicroDVD colour codes. A phone-page switch turns it back to plain text, and another gives each named speaker its own colour when the file doesn't.
 - **Encoding detection:** UTF-8, UTF-16 (with or without BOM), and a Windows code-page fallback chosen from the subtitle language. You can override it per file.
 - **Phone control page** at `http://<stick-ip>:8765`:
   - upload a file, paste a link, or search online
@@ -17,7 +18,7 @@ local network. Local-first: no cloud, no accounts.
   - speed correction for 25/24/23.976 fps mismatches
   - text size, position, outline or background box, colour, and a hearing-impaired filter
 - **Remembers** the offset per file and the subtitle used for each episode in each app, and loads it again automatically.
-- **Online search** (optional) via OpenSubtitles.com and SubDL, matched to what's playing. The app can search automatically when a new episode starts and either wait for you to pick a result or load the best match.
+- **Online search** (optional) via OpenSubtitles.com and SubDL, matched to what's playing. The app can search automatically when a new episode starts and either wait for you to pick a result or load the best match. Picking prefers releases from the same streaming service (AMZN for Prime Video, NF for Netflix...), trusted uploaders and good ratings; machine-translated files are used only when nothing else exists; and among equally good matches it downloads a few and keeps the one that actually uses colours, positions and speaker styles.
 
 ## Install
 

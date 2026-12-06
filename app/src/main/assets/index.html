@@ -74,6 +74,7 @@
   .cue:active { background: var(--line); }
   .cue.now { background: #23395a; border-radius: 6px; }
   .cue .t { color: var(--muted); font-size: 12px; min-width: 58px; padding-top: 2px; }
+  .badge.warn { background: #5a3b12; color: #ffcf8a; }
   .badge { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--line); color: var(--muted); margin-left: 4px; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
   th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -182,6 +183,8 @@
       <option value="#e6e6e6">Light grey</option>
       <option value="#66ffff">Cyan</option>
     </select>
+    <div class="row"><span>Use the file's own styles (colours, positions, fonts, karaoke). Off = plain white text at the bottom</span><input id="useFileStyles" type="checkbox"></div>
+    <div class="row"><span>Colour each speaker differently when the file names them but doesn't colour them</span><input id="speakerColors" type="checkbox"></div>
     <div class="row"><span>Black outline</span><input id="outline" type="checkbox"></div>
     <div class="row"><span>Hide sound descriptions like [door slams]</span><input id="hideHearingImpaired" type="checkbox"></div>
     <div class="row"><span>Show playback clock on TV</span><input id="showClock" type="checkbox"></div>
@@ -226,6 +229,7 @@
     <div class="row"><span>Duration</span><span id="duration" class="mono">–</span></div>
     <div class="row"><span>Episode key</span><span id="npKey" class="mono small">–</span></div>
     <div class="row"><span>Title lookup</span><span id="lookup" class="small">–</span></div>
+    <div class="row"><span>Last automatic pick</span><span id="autoPick" class="small">–</span></div>
     <div class="row"><span>Device</span><span id="device" class="small">–</span></div>
     <div id="error" class="err small"></div>
     <div class="row"><span>App version</span><span id="appVersion">–</span></div>
@@ -331,6 +335,7 @@ function update(s) {
   // Prefill the search with what's playing (once per episode).
   $('unknownTitle').style.display = (s.media.present && !sub.suggestedQuery && !sub.item) ? '' : 'none';
   $('lookup').textContent = sub.titleLookup || '–';
+  $('autoPick').textContent = sub.lastAutoPick || '–';
   if (sub.suggestedQuery && searchShownFor !== sub.nowPlayingKey) {
     searchShownFor = sub.nowPlayingKey;
     $('q').value = sub.suggestedQuery.query || '';
@@ -468,7 +473,7 @@ function renderResults(j) {
     <div class="item"><div class="grow">
       <div class="name">${esc(r.release || r.title)}</div>
       <div class="muted small">${esc(r.title)}${r.season ? ` · S${r.season}` : ''}${r.episode ? `E${r.episode}` : ''}
-        <span class="badge">${esc(r.language)}</span><span class="badge">${r.source === 'subdl' ? 'SubDL' : 'OpenSubtitles'}</span>${r.hearingImpaired ? '<span class="badge">SDH</span>' : ''}${r.downloads ? `<span class="badge">${r.downloads.toLocaleString()}↓</span>` : ''}</div>
+        <span class="badge">${esc(r.language)}</span><span class="badge">${r.source === 'subdl' ? 'SubDL' : 'OpenSubtitles'}</span>${r.hearingImpaired ? '<span class="badge">SDH</span>' : ''}${r.trusted ? '<span class="badge">Trusted</span>' : ''}${r.machine ? '<span class="badge warn">Machine translated</span>' : ''}${r.downloads ? `<span class="badge">${r.downloads.toLocaleString()}↓</span>` : ''}</div>
     </div><button data-r="${i}">Load</button></div>`).join('')
     : (j.query ? '<div class="muted small">No results.</div>' : ''));
   $('results').querySelectorAll('[data-r]').forEach(b => b.onclick = async () => {
@@ -525,7 +530,7 @@ $('fetchBtn').onclick = () => act(async () => {
 }, 'Downloaded and loaded');
 
 // ------------------------------------------------------------------ appearance & settings
-const appearanceIds = ['textSizeSp', 'marginPercent', 'backgroundOpacity', 'textColor', 'outline', 'hideHearingImpaired', 'showClock'];
+const appearanceIds = ['textSizeSp', 'marginPercent', 'backgroundOpacity', 'textColor', 'useFileStyles', 'speakerColors', 'outline', 'hideHearingImpaired', 'showClock'];
 function fillSettings(s) {
   if (!s) return;
   for (const id of appearanceIds.concat(['languages', 'autoLoad', 'autoSearch', 'preferHearingImpaired', 'openSubtitlesUsername', 'ignoredApps'])) {

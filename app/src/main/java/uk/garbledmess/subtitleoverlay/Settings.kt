@@ -16,6 +16,10 @@ data class Settings(
     val textColor: String = "#ffffff",
     val showClock: Boolean = false,
     val hideHearingImpaired: Boolean = false,
+    /** Use the colours, positions, fonts and effects in the subtitle file (off = plain text in your style). */
+    val useFileStyles: Boolean = true,
+    /** Give each speaker their own colour when the file names speakers but doesn't colour them. */
+    val speakerColors: Boolean = false,
     // Which app to follow
     /** "auto" = whichever app is playing, or a package name to follow only that app. */
     val followApp: String = "auto",
@@ -50,6 +54,8 @@ data class Settings(
         put("followApp", followApp)
         put("ignoredApps", ignoredApps)
         put("hideHearingImpaired", hideHearingImpaired)
+        put("useFileStyles", useFileStyles)
+        put("speakerColors", speakerColors)
         put("autoLoad", autoLoad)
         put("autoSearch", autoSearch)
         put("languages", languages)
@@ -76,6 +82,8 @@ data class Settings(
         textColor = if (j.has("textColor")) j.getString("textColor") else textColor,
         showClock = if (j.has("showClock")) j.getBoolean("showClock") else showClock,
         hideHearingImpaired = if (j.has("hideHearingImpaired")) j.getBoolean("hideHearingImpaired") else hideHearingImpaired,
+        useFileStyles = if (j.has("useFileStyles")) j.getBoolean("useFileStyles") else useFileStyles,
+        speakerColors = if (j.has("speakerColors")) j.getBoolean("speakerColors") else speakerColors,
         followApp = if (j.has("followApp")) j.getString("followApp").trim().ifEmpty { "auto" } else followApp,
         ignoredApps = if (j.has("ignoredApps")) j.getString("ignoredApps").replace(" ", "") else ignoredApps,
         autoLoad = if (j.has("autoLoad")) j.getBoolean("autoLoad") else autoLoad,
