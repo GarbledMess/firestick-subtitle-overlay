@@ -110,6 +110,22 @@ object SourceTags {
         Regex("""(?<![A-Za-z0-9])${Regex.escape(tag)}(?![A-Za-z0-9])""", RegexOption.IGNORE_CASE).containsMatchIn(release)
     }
 
+    /** Distinctive streaming-service tags (short ones like NOW or iP also appear as ordinary words). */
+    private val streamingTags = listOf("AMZN", "NF", "DSNP", "DSNY", "ATVP", "HMAX", "PCOK", "PMTP", "HULU", "ALL4", "ITVX")
+    private val webWords = Regex("""(?<![A-Za-z0-9])(WEB[ ._-]?DL|WEB[ ._-]?Rip|WEB)(?![A-Za-z0-9])""", RegexOption.IGNORE_CASE)
+
+    /**
+     * How likely a release is to be the same cut as the stream: 0 = from this service (AMZN on
+     * Prime), 1 = from some streaming service (WEB-DL / WEBRip), 2 = anything else (HDTV, Blu-ray,
+     * DVD, unknown). TV broadcast rips in particular are often edited differently around ad breaks,
+     * so their lines slide a few seconds away from the stream part-way through.
+     */
+    fun releaseKind(release: String, tags: List<String>): Int = when {
+        tags.isNotEmpty() && matches(release, tags) -> 0
+        webWords.containsMatchIn(release) || matches(release, streamingTags) -> 1
+        else -> 2
+    }
+
     /** Release names or comments that admit to machine translation. */
     private val machineWords = Regex("""machine[ ._-]?translat|auto[ ._-]?translat|google[ ._-]?translat|deepl|\bAI[ ._-]?translat""", RegexOption.IGNORE_CASE)
     fun looksMachine(text: String) = machineWords.containsMatchIn(text)

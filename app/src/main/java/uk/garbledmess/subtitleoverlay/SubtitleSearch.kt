@@ -283,7 +283,6 @@ object SearchState {
         val ranked = pool.sortedWith(
             compareBy<SearchResult>(
                 *tierKeys(q),
-                { if (SourceTags.matches(it.release, q.sourceTags)) 0 else 1 },
                 { if (it.hearingImpaired == s.preferHearingImpaired) 0 else 1 },
                 { if (it.trusted) 0 else 1 },
                 // Only trust a rating with a few votes behind it.
@@ -306,6 +305,8 @@ object SearchState {
             { if (it.machine) 1 else 0 },
             { langs.indexOf(normaliseLang(it.language)).let { i -> if (i < 0) 99 else i } },
             { if (q.episode != null && it.episode != null && it.episode != q.episode) 1 else 0 },
+            // Same cut as the stream before styling: a rich file that drifts is worse than a plain one that doesn't.
+            { SourceTags.releaseKind(it.release, q.sourceTags) },
         )
     }
 
