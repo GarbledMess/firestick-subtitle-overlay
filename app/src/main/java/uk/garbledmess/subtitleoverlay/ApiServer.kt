@@ -385,6 +385,6 @@ class ApiServer(private val context: Context) {
     }
 
     companion object {
-        private const val MAX_BODY = 20_000_000
+        private const val MAX_BODY = 80_000_000
     }
 }

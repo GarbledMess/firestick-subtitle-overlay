@@ -17,7 +17,7 @@ object Http {
         method: String = "GET",
         headers: Map<String, String> = emptyMap(),
         body: ByteArray? = null,
-        maxBytes: Int = 20_000_000,
+        maxBytes: Int = 80_000_000,
     ): ByteArray {
         var target = URL(url)
         // Follow redirects manually so http->https hops (common for download links) work.

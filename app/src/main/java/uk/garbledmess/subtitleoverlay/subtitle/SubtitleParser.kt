@@ -16,6 +16,18 @@ enum class SubtitleFormat(val label: String) {
     SUBVIEWER("SubViewer/SBV (.sub/.sbv)"),
     SAMI("SAMI (.smi)"),
     TTML("TTML/DFXP/IMSC (.ttml/.dfxp/.xml)"),
+    SCC("Scenarist closed captions (.scc)"),
+    EBU_STL("EBU STL (.stl)"),
+    YOUTUBE("YouTube timed text (.srv1/.srv2/.srv3/.xml)"),
+    YOUTUBE_JSON("YouTube json3 (.json3)"),
+    LRC("LRC lyrics (.lrc)"),
+    REALTEXT("RealText (.rt)"),
+    QTTEXT("QuickTime text (.qt.txt)"),
+    SPRUCE("Spruce STL (.stl)"),
+    TMPLAYER("TMPlayer/VPlayer (.txt)"),
+    PGS("Blu-ray PGS (.sup)"),
+    VOBSUB("DVD VobSub (.idx/.sub)"),
+    MPSUB("MPSub (.sub)"),
 }
 
 class SubtitleParseException(message: String) : Exception(message)
@@ -44,10 +56,51 @@ object SubtitleParser {
             SubtitleFormat.SUBVIEWER -> parseSubViewer(t)
             SubtitleFormat.SAMI -> parseSami(t, language)
             SubtitleFormat.TTML -> parseTtml(t)
+            SubtitleFormat.SCC -> MoreFormats.parseScc(t)
+            SubtitleFormat.YOUTUBE -> MoreFormats.parseYoutubeXml(t)
+            SubtitleFormat.YOUTUBE_JSON -> MoreFormats.parseJson3(t)
+            SubtitleFormat.LRC -> MoreFormats.parseLrc(t)
+            SubtitleFormat.REALTEXT -> MoreFormats.parseRealText(t)
+            SubtitleFormat.QTTEXT -> MoreFormats.parseQtText(t)
+            SubtitleFormat.SPRUCE -> MoreFormats.parseSpruce(t)
+            SubtitleFormat.TMPLAYER -> MoreFormats.parseTmPlayer(t)
+            SubtitleFormat.MPSUB -> MoreFormats.parseMpSub(t)
+            SubtitleFormat.EBU_STL, SubtitleFormat.PGS, SubtitleFormat.VOBSUB -> throw SubtitleParseException("${format.label} is binary; use parseBytes")
         }
         if (cues.isEmpty()) throw SubtitleParseException("No cues found in ${format.label} file")
         return Parsed(format, cues)
     }
+
+    /** Result of [parseBytes]: the cues plus the text encoding used (null for binary formats). */
+    data class ParsedFile(val parsed: Parsed, val charset: String?)
+
+    /**
+     * Parses a subtitle file from its bytes: binary formats (EBU STL) are recognised first,
+     * everything else is decoded to text ([TextDecoding.decode]) and parsed with [parse].
+     */
+    fun parseBytes(bytes: ByteArray, forcedCharset: String? = null, language: String? = null): ParsedFile {
+        val binary = when {
+            MoreFormats.isEbuStl(bytes) -> SubtitleFormat.EBU_STL to { MoreFormats.parseEbuStl(bytes) }
+            ImageFormats.isPgs(bytes) -> SubtitleFormat.PGS to { ImageFormats.parsePgs(bytes) }
+            ImageFormats.isVobSubPair(bytes) -> SubtitleFormat.VOBSUB to { ImageFormats.parseVobSubPair(bytes, language) }
+            ImageFormats.isMpegPs(bytes) -> throw SubtitleParseException("This is a VobSub .sub picture file. It needs its .idx file too: put both in a .zip and upload that.")
+            else -> null
+        }
+        if (binary != null) {
+            val cues = binary.second()
+            if (cues.isEmpty()) throw SubtitleParseException("No subtitles found in ${binary.first.label} file")
+            return ParsedFile(Parsed(binary.first, cues), null)
+        }
+        val decoded = TextDecoding.decode(bytes, forcedCharset, language)
+        if (decoded.text.trimStart().startsWith("# VobSub index file"))
+            throw SubtitleParseException("This is a VobSub .idx index. It needs its .sub file too: put both in a .zip and upload that.")
+        return ParsedFile(parse(decoded.text, language = language), decoded.charset)
+    }
+
+    private val sccHeader = Regex("""^Scenarist_SCC""", RegexOption.IGNORE_CASE)
+    private val lrcLine = Regex("""^\[\d+:\d{1,2}(?:[.:]\d{1,3})?]""", RegexOption.MULTILINE)
+    private val spruceTiming = Regex("""^\s*\d{2}:\d{2}:\d{2}[:;]\d{2}\s*,\s*\d{2}:\d{2}:\d{2}[:;]\d{2}\s*,""", RegexOption.MULTILINE)
+    private val tmPlayerLine = Regex("""^\s*\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?:,\d)?\s*[:=]""", RegexOption.MULTILINE)
 
     private val microDvdLine = Regex("""^\{\d+\}\{\d*\}""", RegexOption.MULTILINE)
     private val mpl2Line = Regex("""^\[\d+\]\[\d*\]""", RegexOption.MULTILINE)
@@ -58,13 +111,22 @@ object SubtitleParser {
         val lower = head.lowercase()
         return when {
             head.startsWith("WEBVTT") -> SubtitleFormat.VTT
+            sccHeader.containsMatchIn(head) -> SubtitleFormat.SCC
+            lower.startsWith("{qttext}") -> SubtitleFormat.QTTEXT
+            lower.startsWith("{") && "\"events\"" in lower -> SubtitleFormat.YOUTUBE_JSON
+            "<transcript" in lower || "<timedtext" in lower -> SubtitleFormat.YOUTUBE
+            "<window" in lower && "<time" in lower -> SubtitleFormat.REALTEXT
             "[script info]" in lower || "[events]" in lower || "\ndialogue:" in lower || lower.startsWith("dialogue:") -> SubtitleFormat.ASS
             "<sami" in lower -> SubtitleFormat.SAMI
             Regex("""<(\w+:)?tt[\s>]""").containsMatchIn(lower) -> SubtitleFormat.TTML
             microDvdLine.containsMatchIn(head) -> SubtitleFormat.MICRODVD
             mpl2Line.containsMatchIn(head) -> SubtitleFormat.MPL2
             "-->" in head -> SubtitleFormat.SRT
+            lrcLine.findAll(head).count() >= 2 -> SubtitleFormat.LRC
+            spruceTiming.containsMatchIn(head) -> SubtitleFormat.SPRUCE
+            Regex("""^\s*FORMAT\s*=\s*(TIME|[\d.]+)\s*$""", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE)).containsMatchIn(head) -> SubtitleFormat.MPSUB
             subViewerTiming.containsMatchIn(head) || "[information]" in lower -> SubtitleFormat.SUBVIEWER
+            tmPlayerLine.findAll(head).count() >= 2 -> SubtitleFormat.TMPLAYER
             else -> null
         }
     }

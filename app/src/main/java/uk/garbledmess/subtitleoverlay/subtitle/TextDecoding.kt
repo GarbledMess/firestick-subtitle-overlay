@@ -16,6 +16,7 @@ object TextDecoding {
     /** Extensions we treat as subtitle files inside archives. */
     val SUBTITLE_EXTENSIONS = setOf(
         "srt", "vtt", "webvtt", "ass", "ssa", "sub", "sbv", "smi", "sami", "ttml", "dfxp", "xml", "txt", "mpl", "mpl2",
+        "scc", "stl", "sup", "idx", "srv1", "srv2", "srv3", "json3", "json", "lrc", "rt", "imsc", "itt",
     )
 
     /** Fallback 8-bit charsets by subtitle language (ISO 639-1), used when the text isn't valid UTF-8. */
@@ -80,13 +81,34 @@ object TextDecoding {
      * Zip archives return every entry with a subtitle extension (season packs can hold many).
      * Archives nested one level deep are also unpacked.
      */
-    fun extract(name: String, bytes: ByteArray, maxBytes: Int = 20_000_000, depth: Int = 0): List<Entry> {
+    fun extract(name: String, bytes: ByteArray, maxBytes: Int = 80_000_000, depth: Int = 0): List<Entry> {
         if (isGzip(bytes)) {
             val inner = GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBounded(maxBytes) }
             return extract(name.removeSuffix(".gz").removeSuffix(".GZ"), inner, maxBytes, depth + 1)
         }
         if (!isZip(bytes)) return listOf(Entry(name, bytes))
         if (depth > 2) return emptyList()
+        return pairVobSub(unzip(bytes, maxBytes, depth))
+    }
+
+    /** Joins each VobSub .idx with its .sub (same base name) into one entry; drops the bare .sub. */
+    fun pairVobSub(entries: List<Entry>): List<Entry> {
+        val subs = entries.filter { it.name.endsWith(".sub", true) && ImageFormats.isMpegPs(it.bytes) }
+        if (subs.isEmpty()) return entries
+        val out = ArrayList<Entry>()
+        for (e in entries) {
+            if (e in subs) continue
+            if (e.name.endsWith(".idx", true)) {
+                val base = e.name.dropLast(4)
+                val sub = subs.firstOrNull { it.name.dropLast(4).equals(base, true) } ?: subs.singleOrNull()
+                if (sub != null) { out.add(Entry(e.name, ImageFormats.packVobSub(e.bytes, sub.bytes))); continue }
+            }
+            out.add(e)
+        }
+        return out
+    }
+
+    private fun unzip(bytes: ByteArray, maxBytes: Int, depth: Int): List<Entry> {
         val out = ArrayList<Entry>()
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             while (true) {

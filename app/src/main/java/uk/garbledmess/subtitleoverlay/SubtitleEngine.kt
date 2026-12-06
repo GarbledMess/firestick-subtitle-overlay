@@ -207,8 +207,7 @@ object SubtitleEngine {
         val (name, bytes) = SearchState.provider(r.source).download(r, Settings.current)
         val entries = TextDecoding.extract(name, bytes)
         val entry = TextDecoding.pickBest(entries, r.season ?: q.season, r.episode ?: q.episode) ?: entries.first()
-        val text = TextDecoding.decode(entry.bytes, null, SearchState.normaliseLang(r.language)).text
-        val cues = SubtitleParser.parse(text).cues
+        val cues = SubtitleParser.parseBytes(entry.bytes, null, SearchState.normaliseLang(r.language)).parsed.cues
         if (cues.size < 5) null else Candidate(r, name, bytes, Richness.score(cues))
     } catch (e: Exception) {
         Log.w(TAG, "Candidate ${r.release} failed", e)

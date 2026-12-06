@@ -101,13 +101,13 @@ object Library {
         val now = System.currentTimeMillis()
         ordered.forEachIndexed { i, e ->
             try {
-                val decoded = TextDecoding.decode(e.bytes, forcedCharset, language)
-                val parsed = SubtitleParser.parse(decoded.text)
+                val file = SubtitleParser.parseBytes(e.bytes, forcedCharset, language)
+                val parsed = file.parsed
                 val track = CueTrack(parsed.cues)
                 val id = UUID.randomUUID().toString().take(8)
                 File(dir, "$id.bin").writeBytes(e.bytes)
                 val item = Item(
-                    id = id, name = e.name, format = parsed.format.label, charset = decoded.charset,
+                    id = id, name = e.name, format = parsed.format.label, charset = file.charset ?: "binary",
                     forcedCharset = forcedCharset?.takeIf { it != "auto" && it.isNotBlank() },
                     cueCount = track.size, durationMs = track.durationMs,
                     // Keep the archive order stable in the "newest first" list.
@@ -142,8 +142,7 @@ object Library {
     @Synchronized fun loadTrack(id: String): CueTrack {
         val item = items[id] ?: throw IllegalArgumentException("Unknown subtitle $id")
         val bytes = File(dir, "$id.bin").readBytes()
-        val decoded = TextDecoding.decode(bytes, item.forcedCharset, item.language)
-        return CueTrack(SubtitleParser.parse(decoded.text).cues)
+        return CueTrack(SubtitleParser.parseBytes(bytes, item.forcedCharset, item.language).parsed.cues)
     }
 
     /** Re-decodes with another charset ("auto" to detect again). */
