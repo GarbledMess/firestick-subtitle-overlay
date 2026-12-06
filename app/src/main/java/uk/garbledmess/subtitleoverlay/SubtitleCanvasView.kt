@@ -495,8 +495,10 @@ class SubtitleCanvasView(context: Context) : View(context) {
         override fun updateMeasureState(tp: TextPaint) = metrics(tp)
 
         private fun metrics(tp: TextPaint) {
-            // Subtitles default to bold sans, like the old overlay; files that set weight override it.
-            val bold = style.bold || (!s.useFileStyles || style.fontFamily == null) && style.color == null
+            // Subtitles default to bold sans, like the old overlay. Only files that pick their own
+            // font (ASS styles, TTML/CSS font-family) get their own weight, so colouring a line
+            // never changes how heavy it looks.
+            val bold = style.bold || style.fontFamily == null || !s.useFileStyles
             tp.typeface = typeface(style.fontFamily, bold, style.italic)
             tp.textSize = size
             tp.textScaleX = style.scaleX.coerceIn(0.05f, 10f)

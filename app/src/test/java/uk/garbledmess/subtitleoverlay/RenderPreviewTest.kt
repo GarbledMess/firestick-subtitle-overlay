@@ -18,12 +18,12 @@ import uk.garbledmess.subtitleoverlay.subtitle.SubtitleParser
 import java.io.File
 
 /**
- * Draws sample cues with the real TV renderer into 1920x1080 images (app/build/render-previews),
+ * Draws sample cues (at the Fire TV's 1080p xhdpi density) with the real TV renderer into 1920x1080 images (app/build/render-previews),
  * so styling changes can be looked at without a Fire TV. CI uploads them as an artifact.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w1920dp-h1080dp-mdpi")
+@Config(sdk = [35], qualifiers = "w960dp-h540dp-xhdpi")
 class RenderPreviewTest {
 
     private val out = File("build/render-previews").apply { mkdirs() }

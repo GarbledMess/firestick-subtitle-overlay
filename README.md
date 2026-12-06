@@ -5,7 +5,7 @@ A sideloaded Android app for the Amazon Fire TV Stick that draws external subtit
 checking), synced to that app's playback position. You control it from your phone through a small web page the app serves on the
 local network. Local-first: no cloud, no accounts.
 
-## Features (v0.6.0)
+## Features (v0.6.1)
 
 - **Subtitles over any video app** with a MediaSession, synced to its playback position. It follows whichever app is playing (music apps are ignored by default), or only the app you pick on the phone page.
 - **All common formats:** SRT, WebVTT, ASS/SSA, MicroDVD and SubViewer `.sub`, YouTube SBV, SAMI `.smi`, TTML/DFXP, MPL2. Also `.zip`/`.gz` archives, including season packs, where the right episode is picked automatically.
