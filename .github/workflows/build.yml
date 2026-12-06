@@ -51,6 +51,17 @@ jobs:
           path: app/build/render-previews/*.png
           if-no-files-found: ignore
 
+      # Same images as base64 in the log, for tools that can read logs but not artifacts.
+      - name: Print render previews
+        if: always() && github.ref != 'refs/heads/main'
+        run: |
+          for f in app/build/render-previews/*.png; do
+            [ -f "$f" ] || continue
+            echo "=== PREVIEW $(basename "$f") ==="
+            base64 "$f"
+            echo "=== END PREVIEW ==="
+          done
+
   release:
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
