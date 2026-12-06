@@ -68,6 +68,15 @@ object AppState {
     @Volatile var mediaPackage: String? = null
     @Volatile var mediaLabel: String? = null
     @Volatile var playbackState: PlaybackState? = null
+        private set
+    /** elapsedRealtime when [playbackState] reached us. */
+    @Volatile var playbackReceivedAt: Long = 0
+        private set
+
+    fun setPlayback(state: PlaybackState?, receivedAt: Long = SystemClock.elapsedRealtime()) {
+        playbackReceivedAt = receivedAt
+        playbackState = state
+    }
     @Volatile var metadata: MetadataInfo? = null
 
     data class MetadataInfo(
@@ -106,24 +115,26 @@ object AppState {
     /**
      * Live playback position in ms, or null if no media session is being followed.
      * PlaybackState only updates on state changes, so while playing we extrapolate:
-     * position + (elapsedRealtime − lastPositionUpdateTime) × speed.
+     * position + (elapsedRealtime − lastPositionUpdateTime) × speed (see [PositionMath]).
      */
     fun livePositionMs(now: Long = SystemClock.elapsedRealtime()): Long? {
         val ps = playbackState ?: return null
         if (!mediaPresent) return null
         // Some apps publish a session without a position (PLAYBACK_POSITION_UNKNOWN = -1).
         if (ps.position < 0) return null
-        return extrapolate(ps, now)
+        return extrapolate(ps, now, playbackReceivedAt, metadata?.durationMs)
     }
 
-    fun extrapolate(ps: PlaybackState, now: Long): Long {
-        val base = ps.position
-        if (ps.state != PlaybackState.STATE_PLAYING) return base
-        val updated = ps.lastPositionUpdateTime
-        if (updated <= 0) return base
-        val delta = ((now - updated) * ps.playbackSpeed).toLong()
-        return (base + delta).coerceAtLeast(0)
-    }
+    fun extrapolate(ps: PlaybackState, now: Long, receivedAt: Long, durationMs: Long? = null): Long =
+        PositionMath.extrapolate(
+            playing = ps.state == PlaybackState.STATE_PLAYING,
+            positionMs = ps.position,
+            updateTimeMs = ps.lastPositionUpdateTime,
+            speed = ps.playbackSpeed,
+            receivedAtMs = receivedAt,
+            nowMs = now,
+            durationMs = durationMs,
+        )
 
     fun stateName(state: Int?): String = when (state) {
         null -> "none"

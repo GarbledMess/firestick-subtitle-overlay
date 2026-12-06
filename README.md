@@ -5,9 +5,9 @@ A sideloaded Android app for the Amazon Fire TV Stick that draws external subtit
 checking), synced to that app's playback position. You control it from your phone through a small web page the app serves on the
 local network. Local-first: no cloud, no accounts.
 
-## Features (v0.7.0)
+## Features (v0.7.1)
 
-- **Subtitles over any video app** with a MediaSession, synced to its playback position. It follows whichever app is playing (music apps are ignored by default), or only the app you pick on the phone page.
+- **Subtitles over any video app** with a MediaSession, synced to its playback position. It follows whichever app is playing (music apps are ignored by default) and stays with it through pauses, or only the app you pick on the phone page.
 - **All common formats, and many uncommon ones:** SRT, WebVTT, ASS/SSA, MicroDVD, SubViewer and MPSub `.sub`, YouTube SBV, SAMI `.smi`, TTML/DFXP/IMSC, MPL2, Scenarist SCC (CEA-608 closed captions: pop-on, roll-up, paint-on, colours, positions), EBU STL (binary broadcast subtitles), Spruce STL, YouTube timed text (srv1/srv2/srv3, json3), LRC lyrics (including word timing), RealText, QuickTime text and TMPlayer, plus picture subtitles: Blu-ray PGS `.sup` and DVD VobSub (`.idx` + `.sub`, uploaded together in a zip). Also `.zip`/`.gz` archives, including season packs, where the right episode is picked automatically.
 - **Shows subtitles the way the file styles them:** colours per speaker, positions anywhere on screen, two people talking at once shown as separate lines, fonts, sizes, outlines, shadows, boxes and backgrounds, bold/italic/underline/strike, fades, moves, rotation, clipping, karaoke and `\t` animations (ASS/SSA), WebVTT `STYLE`/`REGION`/voices/classes/ruby/timed words, TTML/IMSC styles and regions (including image subtitles), SAMI CSS classes, MicroDVD colour codes. A phone-page switch turns it back to plain text, and another gives each named speaker its own colour when the file doesn't.
 - **Encoding detection:** UTF-8, UTF-16 (with or without BOM), and a Windows code-page fallback chosen from the subtitle language. You can override it per file.

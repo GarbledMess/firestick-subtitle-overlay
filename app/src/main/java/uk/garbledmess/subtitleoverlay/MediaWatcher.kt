@@ -29,7 +29,11 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
     private val watched = LinkedHashMap<MediaSessionToken, Watched>()
     private var followed: Watched? = null
 
-    private class Watched(val controller: MediaController, val callback: MediaController.Callback)
+    private class Watched(val controller: MediaController, val callback: MediaController.Callback) {
+        /** elapsedRealtime of the app's last PlaybackState change, and of its last "playing" one (0 = none yet). */
+        var lastReportMs = 0L
+        var lastPlayReportMs = 0L
+    }
     private data class MediaSessionToken(val token: android.media.session.MediaSession.Token)
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { list ->
@@ -90,7 +94,12 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
 
     private fun makeCallback(c: MediaController) = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) {
-            if (followed?.controller === c) onPlayback(state)
+            val now = SystemClock.elapsedRealtime()
+            watched.values.firstOrNull { it.controller === c }?.let { w ->
+                w.lastReportMs = now
+                if (state?.state == PlaybackState.STATE_PLAYING) w.lastPlayReportMs = now
+            }
+            if (followed?.controller === c) onPlayback(state, now)
             evaluate()
         }
         override fun onMetadataChanged(metadata: MediaMetadata?) {
@@ -111,11 +120,11 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
         val candidates = watched.values.filter { w ->
             if (s.followApp == "auto") w.controller.packageName !in ignored else w.controller.packageName == s.followApp
         }
-        val current = followed?.takeIf { it in candidates }
-        val next = when {
-            current != null && isPlaying(current) -> current
-            else -> candidates.firstOrNull(::isPlaying) ?: current ?: candidates.firstOrNull()
+        val views = candidates.map { w ->
+            FollowRules.Session(w, isPlaying(w), w.lastReportMs, w.lastPlayReportMs)
         }
+        val current = followed?.let { f -> views.firstOrNull { it.key === f } }
+        val next = FollowRules.choose(current, views)?.key as Watched?
         if (next !== followed) follow(next)
         publishSessions()
     }
@@ -126,7 +135,7 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
             AppState.mediaPresent = false
             AppState.mediaPackage = null
             AppState.mediaLabel = null
-            AppState.playbackState = null
+            AppState.setPlayback(null)
             AppState.metadata = null
             return
         }
@@ -134,9 +143,9 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
         AppState.mediaPresent = true
         AppState.mediaPackage = w.controller.packageName
         AppState.mediaLabel = AppLabels.label(context, w.controller.packageName)
-        AppState.playbackState = null // so the event log doesn't compare against another app
+        AppState.setPlayback(null) // so the event log doesn't compare against another app
         onMetadata(w.controller.metadata)
-        onPlayback(w.controller.playbackState)
+        onPlayback(w.controller.playbackState, SystemClock.elapsedRealtime())
     }
 
     private fun publishSessions() {
@@ -147,19 +156,18 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
                 packageName = w.controller.packageName,
                 label = AppLabels.label(context, w.controller.packageName),
                 state = ps?.state,
-                positionMs = ps?.let { AppState.extrapolate(it, now) },
+                positionMs = ps?.let { AppState.extrapolate(it, now, receivedAt = now) },
                 title = w.controller.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE),
             )
         }
     }
 
-    private fun onPlayback(state: PlaybackState?) {
-        val now = SystemClock.elapsedRealtime()
+    private fun onPlayback(state: PlaybackState?, now: Long) {
         val previous = AppState.playbackState
         val predicted = previous
             ?.takeIf { it.state == PlaybackState.STATE_PLAYING }
-            ?.let { AppState.extrapolate(it, now) }
-        AppState.playbackState = state
+            ?.let { AppState.extrapolate(it, now, AppState.playbackReceivedAt, AppState.metadata?.durationMs) }
+        AppState.setPlayback(state, now)
         if (state != null) {
             AppState.recordEvent(
                 AppState.PlaybackEvent(
