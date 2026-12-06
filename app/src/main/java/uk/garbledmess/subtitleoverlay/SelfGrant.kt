@@ -28,6 +28,7 @@ object SelfGrant {
         val pkg = context.packageName
         val component = ComponentName(context, MediaListenerService::class.java).flattenToString()
         return "appops set $pkg SYSTEM_ALERT_WINDOW allow; " +
+            "appops set $pkg REQUEST_INSTALL_PACKAGES allow; " +
             "cmd notification allow_listener $component; " +
             "am start -n $pkg/.MainActivity"
     }

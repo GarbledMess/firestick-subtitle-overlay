@@ -117,11 +117,16 @@ object SubtitleEngine {
     // ------------------------------------------------------------ automation
 
     /** Called (on any thread) when the followed app's metadata changes. */
-    fun onNowPlaying(packageName: String?, title: String?, subtitle: String?) {
+    fun onNowPlaying(packageName: String?, rawTitle: String?, rawSubtitle: String?) {
+        // Some apps report only their own name ("Prime Video") as the title. Treat that as no
+        // title at all: no search, and no remembered subtitle keyed by the app name (earlier
+        // versions saved one, which made every show reload the same wrong file).
+        val label = packageName?.let { AppState.mediaLabel?.takeIf { l -> l.isNotEmpty() } ?: KNOWN_APPS[it] }
+        val title = rawTitle?.takeUnless { TitleMatch.isGeneric(it, label) }
+        val subtitle = rawSubtitle?.takeUnless { TitleMatch.isGeneric(it, label) }
         val key = titleKey(packageName, title, subtitle)
         if (key == nowPlayingKey) return
         nowPlayingKey = key
-        val label = packageName?.let { AppState.mediaLabel?.takeIf { l -> l.isNotEmpty() } ?: KNOWN_APPS[it] }
         nowPlayingQuery = key?.let { buildQuery(title, subtitle, Settings.current, label) }
         if (key == null) return
         worker.execute { autoForTitle(key) }

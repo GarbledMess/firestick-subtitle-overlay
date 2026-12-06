@@ -29,6 +29,8 @@ class TitleMatchTest {
         assertTrue(TitleMatch.isGeneric("Prime Video"))
         assertTrue(TitleMatch.isGeneric("Amazon Prime Video"))
         assertTrue(TitleMatch.isGeneric("Netflix"))
+        assertTrue(TitleMatch.isGeneric("primevideo"))
+        assertTrue(TitleMatch.isGeneric("PRIME_VIDEO"))
         assertTrue(TitleMatch.isGeneric("Some App", appLabel = "Some App"))
         assertTrue(TitleMatch.isGeneric(""))
         assertTrue(TitleMatch.isGeneric(null))
