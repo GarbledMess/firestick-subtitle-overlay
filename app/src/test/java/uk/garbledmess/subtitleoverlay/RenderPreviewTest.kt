@@ -123,4 +123,31 @@ class RenderPreviewTest {
             </tt>
         """.trimIndent(), 2000)
     }
+
+    @Test fun closedCaptionsScc() {
+        // Pop-on caption: row 14 white, row 15 with a yellow mid-row colour change.
+        render("scc-608-captions", """
+            Scenarist_SCC V1.0
+
+            00:00:01:00	9420 9420 94d0 94d0 c8e5 ecec ef2c 2080 9470 9470 d4e8 e973 2080 912a 912a f3e9 e7ee 942f 942f
+
+            00:00:05:00	942c 942c
+        """.trimIndent(), 2500)
+    }
+
+    @Test fun youtubeSrv3() {
+        render("youtube-srv3", """
+            <?xml version="1.0" encoding="utf-8" ?><timedtext format="3">
+            <head>
+              <pen id="1" fc="#FFE066" fo="255" b="1" et="3" ec="#000000"/>
+              <pen id="2" fc="#FFFFFF" bc="#000000" bo="160"/>
+              <wp id="1" ap="0" ah="8" av="8"/>
+              <wp id="2" ap="7" ah="50" av="92"/>
+            </head>
+            <body>
+              <p t="1000" d="4000" wp="1" p="1">[TOP-LEFT NOTE]</p>
+              <p t="1000" d="4000" wp="2" p="2">Live captions with a translucent box</p>
+            </body></timedtext>
+        """.trimIndent(), 2000)
+    }
 }

@@ -16,6 +16,7 @@ object TextDecoding {
     /** Extensions we treat as subtitle files inside archives. */
     val SUBTITLE_EXTENSIONS = setOf(
         "srt", "vtt", "webvtt", "ass", "ssa", "sub", "sbv", "smi", "sami", "ttml", "dfxp", "xml", "txt", "mpl", "mpl2",
+        "scc", "stl", "srv1", "srv2", "srv3", "json3", "json", "lrc", "rt", "imsc", "itt",
     )
 
     /** Fallback 8-bit charsets by subtitle language (ISO 639-1), used when the text isn't valid UTF-8. */
