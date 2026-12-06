@@ -140,6 +140,7 @@
   <div class="card">
     <h2>Find subtitles online</h2>
     <div id="sourceHelp" class="muted small" style="margin-bottom:8px"></div>
+    <div id="unknownTitle" class="small" style="display:none;margin-bottom:8px;color:var(--text)">The video app didn't say what's playing. Type the show and episode and search: the subtitles you pick are remembered for this video.</div>
     <div class="grid">
       <input id="q" placeholder="Show or film title">
       <input id="season" type="number" min="0" inputmode="numeric" placeholder="S">
@@ -224,6 +225,7 @@
     <div class="row"><span>Since last update</span><span id="since" class="mono">–</span></div>
     <div class="row"><span>Duration</span><span id="duration" class="mono">–</span></div>
     <div class="row"><span>Episode key</span><span id="npKey" class="mono small">–</span></div>
+    <div class="row"><span>Title lookup</span><span id="lookup" class="small">–</span></div>
     <div class="row"><span>Device</span><span id="device" class="small">–</span></div>
     <div id="error" class="err small"></div>
     <div class="row"><span>App version</span><span id="appVersion">–</span></div>
@@ -327,6 +329,8 @@ function update(s) {
   document.querySelectorAll('[data-delta]').forEach(b => b.disabled = !sub.item);
 
   // Prefill the search with what's playing (once per episode).
+  $('unknownTitle').style.display = (s.media.present && !sub.suggestedQuery && !sub.item) ? '' : 'none';
+  $('lookup').textContent = sub.titleLookup || '–';
   if (sub.suggestedQuery && searchShownFor !== sub.nowPlayingKey) {
     searchShownFor = sub.nowPlayingKey;
     $('q').value = sub.suggestedQuery.query || '';

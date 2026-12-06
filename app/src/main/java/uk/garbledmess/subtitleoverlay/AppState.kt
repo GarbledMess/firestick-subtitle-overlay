@@ -77,6 +77,7 @@ object AppState {
         val keys: List<String>,
         /** Every text/number value the app published, for Diagnostics. */
         val values: Map<String, String> = emptyMap(),
+        val mediaId: String? = null,
     )
 
     /** One recorded PlaybackState change, used to check how an app reports pause/seek/next. */

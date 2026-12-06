@@ -184,7 +184,7 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
         try {
             readMetadata(md)
         } finally {
-            AppState.metadata?.let { SubtitleEngine.onNowPlaying(AppState.mediaPackage, it.title, it.subtitle) }
+            AppState.metadata?.let { SubtitleEngine.onNowPlaying(AppState.mediaPackage, it.title, it.subtitle, it.mediaId) }
         }
     }
 
@@ -223,6 +223,7 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
             durationMs = duration,
             keys = keys,
             values = values,
+            mediaId = md.getString(MediaMetadata.METADATA_KEY_MEDIA_ID)?.takeIf { it.isNotBlank() },
         )
     }
 }

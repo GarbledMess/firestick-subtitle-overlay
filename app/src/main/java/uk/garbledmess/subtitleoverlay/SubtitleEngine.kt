@@ -117,19 +117,32 @@ object SubtitleEngine {
     // ------------------------------------------------------------ automation
 
     /** Called (on any thread) when the followed app's metadata changes. */
-    fun onNowPlaying(packageName: String?, rawTitle: String?, rawSubtitle: String?) {
+    fun onNowPlaying(packageName: String?, rawTitle: String?, rawSubtitle: String?, mediaId: String? = null) {
         // Some apps report only their own name ("Prime Video") as the title. Treat that as no
         // title at all: no search, and no remembered subtitle keyed by the app name (earlier
         // versions saved one, which made every show reload the same wrong file).
         val label = packageName?.let { AppState.mediaLabel?.takeIf { l -> l.isNotEmpty() } ?: KNOWN_APPS[it] }
         val title = rawTitle?.takeUnless { TitleMatch.isGeneric(it, label) }
         val subtitle = rawSubtitle?.takeUnless { TitleMatch.isGeneric(it, label) }
+        // No usable title (Prime): key on the app's own video id so a manual pick is remembered
+        // for that exact video, and try to look the id up to get a name to search for.
         val key = titleKey(packageName, title, subtitle)
+            ?: mediaId?.let { "${packageName ?: "?"} | id:$it" }
         if (key == nowPlayingKey) return
         nowPlayingKey = key
-        nowPlayingQuery = key?.let { buildQuery(title, subtitle, Settings.current, label) }
+        nowPlayingQuery = if (title != null || subtitle != null) buildQuery(title, subtitle, Settings.current, label) else null
         if (key == null) return
-        worker.execute { autoForTitle(key) }
+        worker.execute {
+            if (nowPlayingQuery == null && TitleLookup.isAmazonId(mediaId)) {
+                TitleLookup.lookup(mediaId!!)?.let { f ->
+                    if (nowPlayingKey == key) {
+                        val q = buildQuery(f.title, null, Settings.current, label)
+                        nowPlayingQuery = q.copy(season = f.season ?: q.season, episode = f.episode ?: q.episode)
+                    }
+                }
+            }
+            if (nowPlayingKey == key) autoForTitle(key)
+        }
     }
 
     private fun autoForTitle(key: String) {
@@ -143,10 +156,16 @@ object SubtitleEngine {
             }
             // A new title with no remembered subtitle: drop the previous episode's subtitles.
             if (item != null) { track = null; item = null }
-            val q = nowPlayingQuery ?: return
-            if (s.autoSearch == "off" || q.query.isBlank()) return
+            val q = nowPlayingQuery
+            if (q == null || q.query.isBlank()) {
+                if (s.autoSearch != "off") flash("Couldn't tell what's playing · search on your phone", 5000)
+                return
+            }
+            if (s.autoSearch == "off") return
             val results = SearchState.search(q, s, "auto")
-            if (s.autoSearch == "download" && results.isNotEmpty()) {
+            // A show with no known episode number: don't guess which episode to download.
+            val sureEnough = q.season == null || q.episode != null
+            if (s.autoSearch == "download" && sureEnough && results.isNotEmpty()) {
                 downloadResult(results.first(), q)
                 flash("Auto-loaded: ${item?.name}")
             } else if (results.isNotEmpty()) {
@@ -211,6 +230,7 @@ object SubtitleEngine {
         put("subtitleTimeMs", videoMs?.let { p -> subtitleTime(p) } ?: JSONObject.NULL)
         put("currentText", videoMs?.let { p -> displayAt(p, Settings.current)?.first?.let(CueText::toPlain) } ?: JSONObject.NULL)
         put("nowPlayingKey", nowPlayingKey ?: JSONObject.NULL)
+        put("titleLookup", TitleLookup.lastResult ?: JSONObject.NULL)
         put("suggestedQuery", nowPlayingQuery?.let { q ->
             JSONObject().put("query", q.query).put("season", q.season ?: JSONObject.NULL).put("episode", q.episode ?: JSONObject.NULL)
         } ?: JSONObject.NULL)
