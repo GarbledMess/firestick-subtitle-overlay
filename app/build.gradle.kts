@@ -72,3 +72,8 @@ dependencies {
     // Renders the TV overlay into images in unit tests (RenderPreviewTest).
     testImplementation("org.robolectric:robolectric:4.18.1")
 }
+
+// RenderPreviewTest writes images here; declaring it lets a cached test run restore them.
+tasks.withType<Test>().configureEach {
+    outputs.dir(layout.buildDirectory.dir("render-previews"))
+}
