@@ -25,6 +25,8 @@ enum class SubtitleFormat(val label: String) {
     QTTEXT("QuickTime text (.qt.txt)"),
     SPRUCE("Spruce STL (.stl)"),
     TMPLAYER("TMPlayer/VPlayer (.txt)"),
+    PGS("Blu-ray PGS (.sup)"),
+    VOBSUB("DVD VobSub (.idx/.sub)"),
     MPSUB("MPSub (.sub)"),
 }
 
@@ -63,7 +65,7 @@ object SubtitleParser {
             SubtitleFormat.SPRUCE -> MoreFormats.parseSpruce(t)
             SubtitleFormat.TMPLAYER -> MoreFormats.parseTmPlayer(t)
             SubtitleFormat.MPSUB -> MoreFormats.parseMpSub(t)
-            SubtitleFormat.EBU_STL -> throw SubtitleParseException("EBU STL is binary; use parseBytes")
+            SubtitleFormat.EBU_STL, SubtitleFormat.PGS, SubtitleFormat.VOBSUB -> throw SubtitleParseException("${format.label} is binary; use parseBytes")
         }
         if (cues.isEmpty()) throw SubtitleParseException("No cues found in ${format.label} file")
         return Parsed(format, cues)
@@ -77,12 +79,21 @@ object SubtitleParser {
      * everything else is decoded to text ([TextDecoding.decode]) and parsed with [parse].
      */
     fun parseBytes(bytes: ByteArray, forcedCharset: String? = null, language: String? = null): ParsedFile {
-        if (MoreFormats.isEbuStl(bytes)) {
-            val cues = MoreFormats.parseEbuStl(bytes)
-            if (cues.isEmpty()) throw SubtitleParseException("No cues found in EBU STL file")
-            return ParsedFile(Parsed(SubtitleFormat.EBU_STL, cues), null)
+        val binary = when {
+            MoreFormats.isEbuStl(bytes) -> SubtitleFormat.EBU_STL to { MoreFormats.parseEbuStl(bytes) }
+            ImageFormats.isPgs(bytes) -> SubtitleFormat.PGS to { ImageFormats.parsePgs(bytes) }
+            ImageFormats.isVobSubPair(bytes) -> SubtitleFormat.VOBSUB to { ImageFormats.parseVobSubPair(bytes, language) }
+            ImageFormats.isMpegPs(bytes) -> throw SubtitleParseException("This is a VobSub .sub picture file. It needs its .idx file too: put both in a .zip and upload that.")
+            else -> null
+        }
+        if (binary != null) {
+            val cues = binary.second()
+            if (cues.isEmpty()) throw SubtitleParseException("No subtitles found in ${binary.first.label} file")
+            return ParsedFile(Parsed(binary.first, cues), null)
         }
         val decoded = TextDecoding.decode(bytes, forcedCharset, language)
+        if (decoded.text.trimStart().startsWith("# VobSub index file"))
+            throw SubtitleParseException("This is a VobSub .idx index. It needs its .sub file too: put both in a .zip and upload that.")
         return ParsedFile(parse(decoded.text, language = language), decoded.charset)
     }
 
