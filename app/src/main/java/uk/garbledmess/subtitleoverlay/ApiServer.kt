@@ -18,8 +18,13 @@ import java.net.URLDecoder
 import java.util.concurrent.Executors
 
 /**
- * Tiny dependency-free HTTP/1.1 server for the phone control page. LAN only, no auth
+ * Tiny dependency-free HTTP/1.1 server for the phone control page. LAN only, no password
  * (same trust model as the Stick's own network ADB). One request per connection.
+ *
+ * Because there is no password, it guards against web pages (not people on the LAN) driving it:
+ * - the Host header must be an IP address or a local name, which blocks DNS rebinding;
+ * - every POST needs the X-Subtitle-Overlay header, which a page on another site can't send
+ *   without a CORS preflight (never answered here), and a cross-site Origin is refused.
  *
  * All POST endpoints take and return JSON, except /api/upload which takes the raw file
  * as the request body (file name in ?name=). Routes are listed in route().
@@ -32,7 +37,10 @@ class ApiServer(private val context: Context) {
     private val pool = Executors.newCachedThreadPool()
     @Volatile private var socket: ServerSocket? = null
 
-    private class Request(val method: String, val path: String, val query: Map<String, String>, val body: ByteArray) {
+    private class Request(
+        val method: String, val path: String, val query: Map<String, String>, val body: ByteArray,
+        val headers: Map<String, String> = emptyMap(),
+    ) {
         fun json(): JSONObject = if (body.isEmpty()) JSONObject() else JSONObject(String(body, Charsets.UTF_8))
     }
 
@@ -77,23 +85,29 @@ class ApiServer(private val context: Context) {
                 val parts = requestLine.split(" ")
                 if (parts.size < 2) return
                 val (path, rawQuery) = parts[1].split("?", limit = 2).let { it[0] to it.getOrNull(1) }
-                var contentLength = 0
+                val headers = HashMap<String, String>()
+                var headerCount = 0
                 while (true) {
                     val line = readLine(input) ?: break
                     if (line.isEmpty()) break
+                    if (++headerCount > 100) return
                     val idx = line.indexOf(':')
-                    if (idx > 0 && line.substring(0, idx).trim().equals("Content-Length", true)) {
-                        contentLength = line.substring(idx + 1).trim().toIntOrNull() ?: 0
-                    }
+                    if (idx > 0) headers[line.substring(0, idx).trim().lowercase()] = line.substring(idx + 1).trim()
                 }
+                val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
                 val out = s.getOutputStream()
-                if (contentLength > MAX_BODY) {
+                val refusal = RequestGuard.refusal(parts[0], headers)
+                if (refusal != null) {
+                    write(out, error(403, refusal))
+                    return
+                }
+                if (contentLength < 0 || contentLength > MAX_BODY) {
                     write(out, error(413, "File too large (max ${MAX_BODY / 1_000_000} MB)"))
                     return
                 }
                 s.soTimeout = 60_000 // uploads can be slow
                 val body = if (contentLength > 0) input.readExactly(contentLength) else ByteArray(0)
-                val req = Request(parts[0], path, parseQuery(rawQuery), body)
+                val req = Request(parts[0], path, parseQuery(rawQuery), body, headers)
                 val resp = try {
                     route(req)
                 } catch (e: ApiError) {
@@ -173,6 +187,7 @@ class ApiServer(private val context: Context) {
             "POST /api/library/delete" -> {
                 val id = r.json().getString("id")
                 if (SubtitleEngine.item?.id == id) SubtitleEngine.unload()
+                if (Library.get(id) == null) throw ApiError(404, "Not found")
                 Library.delete(id)
                 ok(libraryJson())
             }
@@ -235,7 +250,7 @@ class ApiServer(private val context: Context) {
                 val item = Library.get(id) ?: throw ApiError(404, "Not found")
                 val bytes = Library.rawBytes(id) ?: throw ApiError(404, "Not found")
                 Response(200, "application/octet-stream", bytes,
-                    mapOf("Content-Disposition" to "attachment; filename=\"${item.name.replace("\"", "")}\""))
+                    mapOf("Content-Disposition" to RequestGuard.attachment(item.name)))
             } else error(404, "Not found")
         }
     }
@@ -340,12 +355,15 @@ class ApiServer(private val context: Context) {
         Response(code, "application/json; charset=utf-8", JSONObject().put("error", msg).toString().toByteArray())
 
     private fun write(out: OutputStream, r: Response) {
-        val reason = when (r.code) { 200 -> "OK"; 400 -> "Bad Request"; 404 -> "Not Found"; 409 -> "Conflict"; 413 -> "Payload Too Large"; else -> "Error" }
+        val reason = when (r.code) { 200 -> "OK"; 400 -> "Bad Request"; 403 -> "Forbidden"; 404 -> "Not Found"; 409 -> "Conflict"; 413 -> "Payload Too Large"; else -> "Error" }
         val sb = StringBuilder()
             .append("HTTP/1.1 ${r.code} $reason\r\n")
             .append("Content-Type: ${r.type}\r\n")
             .append("Content-Length: ${r.body.size}\r\n")
             .append("Connection: close\r\n")
+            .append("X-Content-Type-Options: nosniff\r\n")
+            .append("X-Frame-Options: DENY\r\n")
+            .append("Referrer-Policy: no-referrer\r\n")
         if ("Cache-Control" !in r.extraHeaders) sb.append("Cache-Control: no-store\r\n")
         r.extraHeaders.forEach { (k, v) -> sb.append("$k: $v\r\n") }
         sb.append("\r\n")

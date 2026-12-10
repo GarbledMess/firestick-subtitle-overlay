@@ -20,15 +20,18 @@ object Http {
         maxBytes: Int = 80_000_000,
     ): ByteArray {
         var target = URL(url)
+        val origin = target
         // Follow redirects manually so http->https hops (common for download links) work.
         repeat(6) {
+            // Never hand API keys or login tokens to another host, or send them unencrypted.
+            val sendSecrets = target.protocol == "https" && sameOrigin(target, origin)
             val conn = target.openConnection() as HttpURLConnection
             conn.requestMethod = method
             conn.connectTimeout = 15_000
             conn.readTimeout = 30_000
             conn.instanceFollowRedirects = false
             conn.setRequestProperty("User-Agent", userAgent)
-            headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            headers.forEach { (k, v) -> if (sendSecrets || !isSecret(k)) conn.setRequestProperty(k, v) }
             if (body != null) {
                 conn.doOutput = true
                 conn.outputStream.use { it.write(body) }
@@ -36,7 +39,9 @@ object Http {
             val code = conn.responseCode
             if (code in 300..399) {
                 val loc = conn.getHeaderField("Location") ?: throw HttpException(code, "Redirect without location")
-                target = URL(target, loc)
+                val next = URL(target, loc)
+                if (next.protocol != "https" && next.protocol != "http") throw HttpException(code, "Unsupported redirect")
+                target = next
                 conn.disconnect()
                 return@repeat
             }
@@ -58,6 +63,11 @@ object Http {
         }
         throw IOException("Too many redirects")
     }
+
+    private val secretHeaders = setOf("authorization", "api-key", "cookie")
+    private fun isSecret(header: String) = header.lowercase() in secretHeaders
+    private fun sameOrigin(a: URL, b: URL) =
+        a.protocol == b.protocol && a.host.equals(b.host, true) && (if (a.port == -1) a.defaultPort else a.port) == (if (b.port == -1) b.defaultPort else b.port)
 
     fun query(params: Map<String, Any?>): String = params
         .filterValues { it != null && it.toString().isNotEmpty() }

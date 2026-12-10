@@ -55,6 +55,17 @@ class SubtitleCanvasView(context: Context) : View(context) {
     private var settings: Settings = Settings()
     private val speakerColors = HashMap<String, Int>()
     private val bitmaps = LruCache<Any, Bitmap>(6)
+    private val badImages = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Any, Boolean>())
+
+    /** Decodes a PNG/JPEG from a subtitle file, shrinking anything larger than 4K first. */
+    private fun decodeEncoded(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / sample > 4096 || bounds.outHeight / sample > 4096) sample *= 2
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
 
     /** Which pass the shared spans are drawing. */
     private object Pass {
@@ -392,9 +403,17 @@ class SubtitleCanvasView(context: Context) : View(context) {
     }
 
     private fun drawImage(canvas: Canvas, img: uk.garbledmess.subtitleoverlay.subtitle.ImageCue, w: Float, h: Float, alpha: Float) {
+        if (img in badImages) return
         val bmp = bitmaps.get(img) ?: run {
-            val b = img.encoded?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                ?: img.decode?.invoke()?.let { px -> Bitmap.createBitmap(px, img.pixelWidth, img.pixelHeight, Bitmap.Config.ARGB_8888) }
+            val b = try {
+                img.encoded?.let { decodeEncoded(it) }
+                    ?: img.decode?.invoke()?.let { px -> Bitmap.createBitmap(px, img.pixelWidth, img.pixelHeight, Bitmap.Config.ARGB_8888) }
+            } catch (e: Throwable) {
+                // A broken or hostile picture (even one too big for memory) must not take the overlay down.
+                android.util.Log.w("SubtitleCanvas", "picture failed", e)
+                null
+            }
+            if (b == null) badImages.add(img)
             b?.also { bitmaps.put(img, it) }
         } ?: return
         imagePaint.alpha = (alpha * 255).toInt().coerceIn(0, 255)
