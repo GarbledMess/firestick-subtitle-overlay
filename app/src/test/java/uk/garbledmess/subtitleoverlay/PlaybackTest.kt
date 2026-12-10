@@ -1,6 +1,8 @@
 package uk.garbledmess.subtitleoverlay
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertSame
 import org.junit.Test
 import uk.garbledmess.subtitleoverlay.FollowRules.Session
@@ -90,5 +92,43 @@ class PlaybackTest {
         val offset = SyncMath.offsetFor(3_000_000, 2_997_000, scale)
         // subtitle time = (video − offset) × scale
         assertEquals(2_997_000.0, (3_000_000 - offset) * scale, 1.0)
+    }
+
+    // ---------------------------------------------------------------- now playing changes
+
+    private val primeShow = NowPlaying("com.amazon.firebat", "com.amazon.firebat | id:amzn1.dv.gti.lol-s1e1")
+
+    @Test fun switchingToAnAppWithNoTitleDropsTheOldSubtitles() {
+        // The reported bug: Prime subtitles kept running on Netflix, which publishes no metadata.
+        assertFalse(NowPlayingRules.keepLoaded(primeShow, NowPlaying("com.netflix.ninja", null)))
+    }
+
+    @Test fun switchingToAnotherAppWithATitleDropsTheOldSubtitles() {
+        assertFalse(NowPlayingRules.keepLoaded(primeShow, NowPlaying("com.netflix.ninja", "com.netflix.ninja | some show")))
+    }
+
+    @Test fun anotherTitleInTheSameAppDropsTheOldSubtitles() {
+        assertFalse(NowPlayingRules.keepLoaded(primeShow, NowPlaying("com.amazon.firebat", "com.amazon.firebat | id:amzn1.dv.gti.lol-s1e2")))
+    }
+
+    @Test fun theSameAppLosingItsTitleDropsTheOldSubtitles() {
+        assertFalse(NowPlayingRules.keepLoaded(primeShow, NowPlaying("com.amazon.firebat", null)))
+    }
+
+    @Test fun theSameTitleKeepsItsSubtitles() {
+        assertTrue(NowPlayingRules.keepLoaded(primeShow, primeShow.copy()))
+    }
+
+    @Test fun aHandPickForAnUnknownTitleSurvivesUntilAnotherAppPlays() {
+        val netflixUnknown = NowPlaying("com.netflix.ninja", null)
+        // Picked by hand while Netflix said nothing; Netflix then names the show: keep it.
+        assertTrue(NowPlayingRules.keepLoaded(netflixUnknown, NowPlaying("com.netflix.ninja", "com.netflix.ninja | some show")))
+        // But Netflix with no title to Disney+ with no title is still another app.
+        assertFalse(NowPlayingRules.keepLoaded(netflixUnknown, NowPlaying("com.disney.disneyplus", null)))
+    }
+
+    @Test fun subtitlesPickedBeforeAnythingPlaysGoWithWhateverStarts() {
+        assertTrue(NowPlayingRules.keepLoaded(null, NowPlaying("com.netflix.ninja", null)))
+        assertTrue(NowPlayingRules.keepLoaded(NowPlaying(null, null), primeShow))
     }
 }

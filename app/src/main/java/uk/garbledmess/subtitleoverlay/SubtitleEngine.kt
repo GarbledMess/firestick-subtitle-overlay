@@ -36,6 +36,10 @@ object SubtitleEngine {
     @Volatile var nowPlayingQuery: SearchQuery? = null
         private set
 
+    /** The followed app and its key right now, and what was playing when [item] was loaded. */
+    @Volatile private var nowPlaying = NowPlaying(null, null)
+    @Volatile private var loadedFor: NowPlaying? = null
+
     /** A short message shown on the TV for a moment (e.g. "Offset +1.5 s"). */
     @Volatile var flashText: String? = null
         private set
@@ -82,21 +86,41 @@ object SubtitleEngine {
         return Display(filtered, st)
     }
 
-    fun load(id: String, rememberForTitle: Boolean = true) {
+    /**
+     * Loads library item [id]. Returns false if it doesn't exist, or if [onlyFor] is given and
+     * something else is playing by now (an automatic pick that finished after the user switched).
+     */
+    fun load(id: String, rememberForTitle: Boolean = true, onlyFor: NowPlaying? = null): Boolean {
         val newTrack = Library.loadTrack(id)
-        val newItem = Library.get(id) ?: return
+        val newItem = Library.get(id) ?: return false
+        if (onlyFor != null && onlyFor != nowPlaying) return false
         if (newItem.id != item?.id) syncAnchor = null
         track = newTrack
         item = newItem
+        loadedFor = nowPlaying
         if (rememberForTitle) nowPlayingKey?.let { Library.mapTitle(it, id) }
         flash("Subtitles: ${newItem.name}")
+        return true
     }
 
     fun unload() {
+        drop()
+        flash("Subtitles off")
+    }
+
+    private fun drop() {
         syncAnchor = null
         track = null
         item = null
-        flash("Subtitles off")
+        loadedFor = null
+    }
+
+    /**
+     * No app is followed any more (its session went away). Subtitles stay loaded: if the same app
+     * and title come back they carry on, and anything else drops them in [onNowPlaying].
+     */
+    fun onNothingFollowed() {
+        nowPlaying = NowPlaying(null, null)
     }
 
     fun setOffset(ms: Long) {
@@ -182,10 +206,31 @@ object SubtitleEngine {
         // for that exact video, and try to look the id up to get a name to search for.
         val key = titleKey(packageName, title, subtitle)
             ?: mediaId?.let { "${packageName ?: "?"} | id:$it" }
-        if (key == nowPlayingKey) return
+        val now = NowPlaying(packageName, key)
+        if (now == nowPlaying) return
+        nowPlaying = now
         nowPlayingKey = key
         nowPlayingQuery = if (title != null || subtitle != null) buildQuery(title, subtitle, Settings.current, label, packageName) else null
-        if (key == null) return
+        // Never carry subtitles over to another app or another title (or one we can't identify):
+        // they would run on the wrong show's clock.
+        val loaded = item
+        var dropped = false
+        if (loaded != null) {
+            if (!NowPlayingRules.keepLoaded(loadedFor, now)) {
+                drop()
+                dropped = true
+            } else if (loadedFor?.key != key) {
+                // Picked by hand before the app said what was playing: remember it for this title.
+                key?.let { Library.mapTitle(it, loaded.id) }
+                loadedFor = now
+            }
+        }
+        if (key == null) {
+            if (dropped) flash("Subtitles off · couldn't tell what ${label ?: "this app"} is playing", 5000)
+            else if (packageName != null && item == null && Settings.current.autoSearch != "off") flash("Couldn't tell what's playing · search on your phone", 5000)
+            return
+        }
+        if (dropped) flash("Subtitles off · new title")
         worker.execute {
             if (nowPlayingQuery == null && TitleLookup.isAmazonId(mediaId)) {
                 TitleLookup.lookup(mediaId!!)?.let { f ->
@@ -195,21 +240,22 @@ object SubtitleEngine {
                     }
                 }
             }
-            if (nowPlayingKey == key) autoForTitle(key)
+            if (nowPlaying == now) autoForTitle(key, now)
         }
     }
 
-    private fun autoForTitle(key: String) {
+    private fun autoForTitle(key: String, now: NowPlaying) {
         val s = Settings.current
         try {
             if (s.autoLoad) {
                 Library.idForTitle(key)?.let { id ->
-                    if (item?.id != id) load(id, rememberForTitle = false)
+                    if (item?.id != id) load(id, rememberForTitle = false, onlyFor = now)
                     return
                 }
             }
-            // A new title with no remembered subtitle: drop the previous episode's subtitles.
-            if (item != null) { track = null; item = null }
+            // A new title with no remembered subtitle: the previous episode's subtitles were
+            // already dropped in onNowPlaying unless they were picked for this title.
+            if (item != null) return
             val q = nowPlayingQuery
             if (q == null || q.query.isBlank()) {
                 if (s.autoSearch != "off") flash("Couldn't tell what's playing · search on your phone", 5000)
@@ -220,8 +266,8 @@ object SubtitleEngine {
             // A show with no known episode number: don't guess which episode to download.
             val sureEnough = q.season == null || q.episode != null
             if (s.autoSearch == "download" && sureEnough && results.isNotEmpty()) {
-                if (autoDownload(results, q, key)) flash("Auto-loaded: ${item?.name}")
-                else flash("Couldn't download any of ${results.size} subtitles · try on your phone", 5000)
+                if (autoDownload(results, q, key, now)) flash("Auto-loaded: ${item?.name}")
+                else if (nowPlaying == now) flash("Couldn't download any of ${results.size} subtitles · try on your phone", 5000)
             } else if (results.isNotEmpty()) {
                 flash("${results.size} subtitles found · pick one on your phone", 5000)
             }
@@ -252,26 +298,26 @@ object SubtitleEngine {
      * compared; OpenSubtitles counts against a daily allowance, so at most two. If every
      * download in that group fails, the next results are tried one at a time.
      */
-    private fun autoDownload(results: List<SearchResult>, q: SearchQuery, key: String): Boolean {
+    private fun autoDownload(results: List<SearchResult>, q: SearchQuery, key: String, now: NowPlaying): Boolean {
         val first = results.first()
         val tier = results.filter { SearchState.sameTier(q, first, it) }
         val picks = tier.filter { it.source == SubdlProvider.id }.take(4) + tier.filter { it.source == OpenSubtitlesProvider.id }.take(2)
         val ordered = tier.filter { it in picks }.take(5)
         val got = ArrayList<Candidate>()
         for (r in ordered) {
-            if (nowPlayingKey != key) return false
+            if (nowPlaying != now) return false
             fetchCandidate(r, q)?.let { got.add(it) }
         }
         var chosen = got.getOrNull(Richness.pickBest(got.map { it.score }))
         if (chosen == null) {
             for (r in results.filterNot { it in ordered }.take(4)) {
-                if (nowPlayingKey != key) return false
+                if (nowPlaying != now) return false
                 chosen = fetchCandidate(r, q) ?: continue
                 break
             }
         }
         val c = chosen ?: return false
-        if (nowPlayingKey != key) return false
+        if (nowPlaying != now) return false
         val provider = SearchState.provider(c.result.source)
         val items = Library.add(
             c.name, c.bytes, source = provider.label, language = SearchState.normaliseLang(c.result.language),
@@ -279,8 +325,7 @@ object SubtitleEngine {
         )
         lastAutoPick = "${c.result.release} · ${c.score.features.joinToString(", ").ifEmpty { "plain text" }}" +
             if (got.size > 1) " (best of ${got.size})" else ""
-        load(items.first().id)
-        return true
+        return load(items.first().id, onlyFor = now)
     }
 
     /** Why the last automatic download was chosen, for the phone page's diagnostics. */

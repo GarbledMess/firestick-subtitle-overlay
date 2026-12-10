@@ -117,3 +117,30 @@ object SyncMath {
     /** Offset that puts subtitle time [subtitleMs] at video position [videoMs]. */
     fun offsetFor(videoMs: Long, subtitleMs: Long, scale: Double): Long = videoMs - Math.round(subtitleMs / scale)
 }
+
+/**
+ * What is playing, as far as choosing subtitles goes: the followed app and its now-playing key
+ * (null when the app doesn't say what it is playing, e.g. Netflix publishes no metadata).
+ */
+data class NowPlaying(val packageName: String?, val key: String?)
+
+object NowPlayingRules {
+    /**
+     * Whether subtitles loaded while [loadedFor] was playing still belong to [now].
+     *
+     * Earlier versions only compared titles, and only when there was one, so after switching from
+     * Prime to Netflix (which publishes no title) the Prime show's subtitles kept running on
+     * Netflix's clock. Now subtitles are kept only while it is clearly the same thing:
+     *  - another app: drop;
+     *  - the same app, a different title, or the title became unknown: drop;
+     *  - the same app and the title just became known (picked by hand while it was unknown): keep;
+     *  - loaded while no app was followed at all (picked before pressing play): keep, it is for
+     *    whatever starts next.
+     */
+    fun keepLoaded(loadedFor: NowPlaying?, now: NowPlaying): Boolean {
+        if (loadedFor?.packageName == null) return true
+        if (loadedFor.packageName != now.packageName) return false
+        if (loadedFor.key == now.key) return true
+        return loadedFor.key == null && now.key != null
+    }
+}

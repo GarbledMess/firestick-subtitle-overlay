@@ -137,6 +137,7 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
             AppState.mediaLabel = null
             AppState.setPlayback(null)
             AppState.metadata = null
+            SubtitleEngine.onNothingFollowed()
             return
         }
         Log.i(tag, "Following ${w.controller.packageName}")
@@ -185,14 +186,14 @@ class MediaWatcher(private val context: Context, private val handler: Handler) {
     }
 
     private fun onMetadata(md: MediaMetadata?) {
-        if (md == null) {
-            AppState.metadata = null
-            return
-        }
+        AppState.metadata = null
         try {
-            readMetadata(md)
+            if (md != null) readMetadata(md)
         } finally {
-            AppState.metadata?.let { SubtitleEngine.onNowPlaying(AppState.mediaPackage, it.title, it.subtitle, it.mediaId) }
+            // Also when the app publishes no metadata at all (Netflix): the engine must still hear
+            // that something else is playing, or the previous app's subtitles keep running.
+            val m = AppState.metadata
+            SubtitleEngine.onNowPlaying(AppState.mediaPackage, m?.title, m?.subtitle, m?.mediaId)
         }
     }
 
