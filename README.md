@@ -33,6 +33,19 @@ Details, the signing key setup and manual fallbacks are in **[docs/SETUP.md](doc
 
 Latest APK: <https://github.com/GarbledMess/firestick-subtitle-overlay/releases/latest/download/subtitle-overlay.apk>
 
+
+## Security and privacy
+
+- The phone page has **no password**. Anyone on the same network can use it, so only run the
+  app on a network you trust (home Wi-Fi, not a hotel or shared network). Web pages on other
+  sites can't control it: it refuses cross-site requests and requests that don't come by IP
+  address or a local name.
+- OpenSubtitles and SubDL keys and your OpenSubtitles password stay on the Stick, in the app's
+  private storage. The phone page never sends them back, and they're only sent to those
+  services over HTTPS.
+- To show Prime Video's title, the app looks up the video's id on primevideo.com / amazon.com.
+- Updates only come from this repository's GitHub Releases, and Android only installs an update
+  signed with the same key as the installed app.
 ## How it works
 
 | Piece | File |

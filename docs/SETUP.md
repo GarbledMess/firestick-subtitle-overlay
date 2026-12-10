@@ -1,7 +1,7 @@
 # Setup: signing key, install, permissions
 
 Everything here can be done from a phone. Commands marked **HA** go in Home Assistant →
-Developer Tools → Actions → `androidtv.adb_command`, entity `media_player.bedroom_fire_tv`.
+Developer Tools → Actions → `androidtv.adb_command`, entity `media_player.fire_tv` (use your own Fire TV's entity).
 Put **only the command** in the Command box (one command per run), and read the result in the
 action response.
 
@@ -158,7 +158,7 @@ subtitle_overlay_setup:
   sequence:
     - action: androidtv.adb_command
       target:
-        entity_id: media_player.bedroom_fire_tv
+        entity_id: media_player.fire_tv
       data:
         command: >-
           appops set uk.garbledmess.subtitleoverlay SYSTEM_ALERT_WINDOW allow;

@@ -137,7 +137,8 @@ object Library {
         titleMap.entries.removeAll { it.value == id }
     }
 
-    @Synchronized fun delete(id: String) { removeInternal(id); save() }
+    // Only ids the library created: an id is also part of a file name.
+    @Synchronized fun delete(id: String) { if (items.containsKey(id)) { removeInternal(id); save() } }
 
     @Synchronized fun loadTrack(id: String): CueTrack {
         val item = items[id] ?: throw IllegalArgumentException("Unknown subtitle $id")
@@ -173,5 +174,6 @@ object Library {
     }
 
     /** Raw text of a stored subtitle (for the download button on the phone page). */
-    @Synchronized fun rawBytes(id: String): ByteArray? = File(dir, "$id.bin").takeIf { it.exists() }?.readBytes()
+    @Synchronized fun rawBytes(id: String): ByteArray? =
+        if (!items.containsKey(id)) null else File(dir, "$id.bin").takeIf { it.exists() }?.readBytes()
 }
